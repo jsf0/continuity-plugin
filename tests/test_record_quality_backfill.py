@@ -70,7 +70,7 @@ def test_quality_backfill_apply_updates_only_quality_metadata(tmp_path):
     assert updated.tags == original.tags
     assert updated.entities == original.entities
     assert updated.embedding_text == original.embedding_text
-    assert updated.updated_at != original.updated_at
+    assert updated.updated_at == original.updated_at
     assert "generic_title" in updated.quality["warnings"]
     assert "missing_source_ref" in updated.quality["warnings"]
     assert updated.quality["review_required"] is True

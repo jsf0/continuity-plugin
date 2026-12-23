@@ -32,8 +32,8 @@ Useful fields include:
 - `record_count` — number of stored records.
 - `db_path` — SQLite path in use.
 - `current_project_display_name` — detected project scope.
-- `vector_enabled`, `vector_available`, `vector_count`, `records_missing_vectors`.
-- `reranker_enabled`, `reranker_available`.
+- `vector_enabled`, `vector_available`, `vector_error`, `vector_count`, `records_missing_vectors`.
+- `reranker_enabled`, `reranker_available`, `reranker_error`.
 - `retrieval_gates` — live effective gate settings.
 - `pinned_system_prompt_enabled` and pinned memory settings.
 - `dream_enabled` and `dream_last_run_at`.
@@ -139,8 +139,8 @@ continuity_dream(mode="report")
 Safer modes:
 
 - `report` — inspect only.
-- `archive-safe` — archive conservative candidates.
-- `archive-all-candidates` — more aggressive; use with care.
+- `archive-safe` — archive only explicit expiry or supersession evidence.
+- `archive-all-candidates` — also archive age and heuristic candidates; use with care.
 
 ## Vector maintenance
 

@@ -57,7 +57,7 @@ class VectorBackend(Protocol):
 
     def delete(self, record_id: str) -> None: ...
 
-    def search(self, query: str, limit: int) -> list[VectorHit]: ...
+    def search(self, query: str, limit: int, *, include_stale: bool = False) -> list[VectorHit]: ...
 
 
 def _embedding_text_hash(text: str) -> str:
@@ -102,10 +102,10 @@ class SQLiteHashVectorBackend:
     def delete(self, record_id: str) -> None:
         self.store.delete_vector(record_id, model=self.model)
 
-    def search(self, query: str, limit: int) -> list[VectorHit]:
+    def search(self, query: str, limit: int, *, include_stale: bool = False) -> list[VectorHit]:
         query_vector = embed_text(query, dimensions=self.dimensions)
         hits: list[VectorHit] = []
-        for row in self.store.list_vectors(model=self.model):
+        for row in self.store.list_vectors(model=self.model, active_only=not include_stale):
             if int(row["dimensions"]) != self.dimensions:
                 continue
             vector = _parse_vector(str(row["vector_json"]))
@@ -130,8 +130,11 @@ class SentenceTransformersVectorBackend:
         self.model = model
         self.normalize = normalize
         self._model: object | None = None
+        self.last_error: str | None = None
 
     def is_available(self) -> bool:
+        if self.last_error is not None:
+            return False
         try:
             import sentence_transformers  # noqa: F401
         except Exception:
@@ -139,25 +142,45 @@ class SentenceTransformersVectorBackend:
         return True
 
     def upsert(self, record_id: str, text: str) -> None:
-        text_hash = _embedding_text_hash(text)
-        if self.store.vector_text_hash(record_id, model=self.model) == text_hash:
-            return  # already embedded from identical text — skip the model call
-        vector = self.embed([text])[0]
-        self.store.upsert_vector(
-            record_id=record_id,
-            model=self.model,
-            dimensions=len(vector),
-            vector=vector,
-            text_hash=text_hash,
-        )
+        self.upsert_many([(record_id, text)])
+
+    def upsert_many(self, items: list[tuple[str, str]], *, batch_size: int = 32) -> None:
+        """Embed and persist pending texts in bounded batches."""
+
+        pending: list[tuple[str, str, str]] = []
+        for record_id, text in items:
+            text_hash = _embedding_text_hash(text)
+            if self.store.vector_text_hash(record_id, model=self.model) == text_hash:
+                continue
+            pending.append((record_id, text, text_hash))
+        for start in range(0, len(pending), max(1, batch_size)):
+            batch = pending[start : start + max(1, batch_size)]
+            try:
+                vectors = self.embed([text for _, text, _ in batch])
+            except Exception as exc:  # model/load/inference failures are non-fatal
+                self.last_error = str(exc)
+                return
+            for (record_id, _, text_hash), vector in zip(batch, vectors, strict=True):
+                self.store.upsert_vector(
+                    record_id=record_id,
+                    model=self.model,
+                    dimensions=len(vector),
+                    vector=vector,
+                    text_hash=text_hash,
+                )
+            self.last_error = None
 
     def delete(self, record_id: str) -> None:
         self.store.delete_vector(record_id, model=self.model)
 
-    def search(self, query: str, limit: int) -> list[VectorHit]:
-        query_vector = self.embed([query])[0]
+    def search(self, query: str, limit: int, *, include_stale: bool = False) -> list[VectorHit]:
+        try:
+            query_vector = self.embed([query])[0]
+        except Exception as exc:
+            self.last_error = str(exc)
+            return []
         hits: list[VectorHit] = []
-        for row in self.store.list_vectors(model=self.model):
+        for row in self.store.list_vectors(model=self.model, active_only=not include_stale):
             vector = _parse_vector(str(row["vector_json"]))
             score = cosine_similarity(query_vector, vector)
             if score > 0:
@@ -173,6 +196,7 @@ class SentenceTransformersVectorBackend:
             convert_to_numpy=True,
             show_progress_bar=False,
         )
+        self.last_error = None
         return [_vector_to_float_list(vector) for vector in vectors]
 
     def _load_model(self) -> object:
@@ -202,12 +226,32 @@ def build_vector_backend(config: object, store: ContinuityStore) -> VectorBacken
     return SQLiteHashVectorBackend(store, model=model)
 
 
-def index_records(backend: VectorBackend | None, records: list[ContextRecord]) -> None:
-    """Synchronize records into an optional vector backend."""
+def index_records(
+    backend: VectorBackend | None,
+    records: list[ContextRecord],
+    *,
+    batch_size: int = 32,
+    include_stale: bool = False,
+) -> None:
+    """Synchronize active records into an optional vector backend."""
 
     if backend is None or not backend.is_available():
         return
-    for record in records:
+    selected = [record for record in records if include_stale or record.status == "active"]
+    upsert_many = getattr(backend, "upsert_many", None)
+    if callable(upsert_many):
+        upsert_many(
+            [
+                (
+                    record.id,
+                    record.embedding_text or record.with_embedding_text().embedding_text or "",
+                )
+                for record in selected
+            ],
+            batch_size=batch_size,
+        )
+        return
+    for record in selected:
         backend.upsert(
             record.id, record.embedding_text or record.with_embedding_text().embedding_text or ""
         )

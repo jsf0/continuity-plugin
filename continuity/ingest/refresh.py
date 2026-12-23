@@ -9,7 +9,7 @@ from typing import Any
 
 from continuity.ingest.connectors import LocalFilesConnector
 from continuity.ingest.jsonl import read_jsonl, write_jsonl
-from continuity.ingest.models import SourceDocument
+from continuity.ingest.models import SourceDocument, stable_hash
 from continuity.store import ContinuityStore
 
 _PARSEABLE_SOURCE_TYPES = {"markdown", "rst", "text"}
@@ -178,9 +178,26 @@ def write_refresh_artifacts(
     (output_path / "refresh-report.md").write_text(_render_markdown(plan), encoding="utf-8")
 
 
-def _sha256(document: SourceDocument) -> str | None:
-    value = document.metadata.get("sha256")
-    return str(value) if value is not None else None
+def _sha256(document: SourceDocument) -> str:
+    """Hash content plus fields that affect ingestion and record scope."""
+    metadata = {
+        key: value
+        for key, value in document.metadata.items()
+        if key not in {"mtime", "size_bytes", "sha256"}
+    }
+    return stable_hash(
+        {
+            "content_sha256": document.metadata.get("sha256"),
+            "source_type": document.source_type,
+            "uri": document.uri,
+            "collection": document.collection,
+            "scope_project": document.scope_project,
+            "scope_repo": document.scope_repo,
+            "scope_user": document.scope_user,
+            "scope_profile": document.scope_profile,
+            "metadata": metadata,
+        }
+    )
 
 
 def _stale_record_ids(store: ContinuityStore | None, stale_uris: set[str]) -> list[str]:

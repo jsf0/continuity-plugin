@@ -300,24 +300,23 @@ def _enrich_candidate_dict(
 ) -> dict[str, Any]:
     source_ref = _source_ref(document, segment).to_dict()
     return {
-        "candidate_id": item.get("candidate_id")
-        or f"llm_{segment.segment_id.replace('/', '_').replace(':', '_')}__{index}",
+        "candidate_id": f"llm_{segment.segment_id.replace('/', '_').replace(':', '_')}__{index}",
         "kind": item.get("kind") or "artifact_summary",
         "title": item.get("title") or segment.title or document.title or "Untitled candidate",
         "summary": item.get("summary") or "",
         "details": item.get("details"),
-        "scope_project": item.get("scope_project") or document.scope_project,
-        "scope_repo": item.get("scope_repo") or document.scope_repo,
-        "scope_user": item.get("scope_user") or document.scope_user,
-        "scope_profile": item.get("scope_profile") or document.scope_profile,
+        "scope_project": document.scope_project or segment.scope_project,
+        "scope_repo": document.scope_repo or segment.scope_repo,
+        "scope_user": document.scope_user or segment.scope_user,
+        "scope_profile": document.scope_profile or segment.scope_profile,
         "tags": item.get("tags") or [],
         "entities": item.get("entities") or [],
         "confidence": _probability(item.get("confidence"), 0.65),
         "importance": _probability(item.get("importance"), 0.6),
-        "trust_level": item.get("trust_level") or "corpus_distilled",
+        "trust_level": "corpus_distilled",
         "source_refs": [source_ref],
-        "ingestion": {**_dict(item.get("ingestion")), "extractor": LLMCandidateExtractor.name},
-        "review": _dict(item.get("review")),
+        "ingestion": {"extractor": LLMCandidateExtractor.name},
+        "review": {},
     }
 
 

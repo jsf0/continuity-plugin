@@ -1,6 +1,6 @@
 name: continuity
 description: Local-first structured continuity memory with scoped retrieval for Hermes Agent.
-version: 0.2.0
+version: 0.3.0
 provider: memory
-python_dependencies:
-  - sentence-transformers>=3.0,<6
+# Neural embeddings/reranking are optional. Install the package's embeddings
+# extra or equivalent packages only when those backends are enabled.

@@ -7,7 +7,9 @@ memory:
   provider: continuity
 ```
 
-Hermes passes provider-specific configuration to `ContinuityProvider.initialize()` as `continuity_config`. The intended YAML shape is:
+Hermes loads the `memory.continuity` section from the active profile's native
+configuration. Direct tests may optionally pass `continuity_config`; Hermes itself
+normally does not pass that kwarg. The intended YAML shape is:
 
 ```yaml
 memory:
@@ -40,6 +42,13 @@ memory:
       min_score: 0.15
       weight: 2.0
       top_k: 20
+      score_activation: sigmoid
+
+    semantic_candidates:
+      enabled: true
+      max_records: 2
+      min_similarity: 0.46
+      budget_share: 0.35
 
     association_graph:
       enabled: true
@@ -76,8 +85,8 @@ memory:
       timezone: "UTC"
       mode: "report"
       max_archives_per_run: 20
-      run_on_initialize: false
-      run_on_turn: false
+      run_on_initialize: true
+      run_on_turn: true
 ```
 
 ## Top-level options
@@ -163,6 +172,13 @@ per-session
 ```
 
 Default: `per-repo`.
+
+The default is **all-session recall** within the current project plus global
+records; durable memories are not restricted to the current session. Use
+`per-session` only for an explicit session-local recall view. `global` removes
+project filtering but still honors user/profile identity. Session switching
+rebinds attribution for new writes without deleting or hiding prior-session
+memories.
 
 ### `project_scope_boost`
 
@@ -275,6 +291,40 @@ Default: `2.0`.
 Maximum candidate count to rerank.
 
 Default: `20`.
+
+### `reranker.score_activation`
+
+How raw CrossEncoder outputs are normalized. `sigmoid` treats outputs as raw
+logits and is the default for standard single-logit models. `identity` is for
+models that already return probabilities in the 0..1 range.
+
+Default: `sigmoid`.
+
+### `semantic_candidates.enabled`
+
+Enables the labeled low-confidence tier for top vector-only matches. Offers do
+not displace direct hits at `limit=1` and do not seed association traversal.
+
+Default: `true`.
+
+### `semantic_candidates.max_records`
+
+Maximum semantic offers per retrieval.
+
+Default: `2`.
+
+### `semantic_candidates.min_similarity`
+
+Raw cosine floor for semantic offers. Calibrate this per embedder and corpus;
+it is not a universal relevance threshold.
+
+Default: `0.46`.
+
+### `semantic_candidates.budget_share`
+
+Share of the injection budget reserved for semantic offers.
+
+Default: `0.35`.
 
 ## Association graph options
 
@@ -559,7 +609,10 @@ archive-safe
 archive-all-candidates
 ```
 
-Start with `report`. Archive modes soft-archive deterministic stale candidates and still never hard-delete.
+Start with `report`. `archive-safe` archives only explicit expiry or
+supersession evidence. `archive-all-candidates` also includes age and heuristic
+candidates. Both archive modes only soft-archive and never hard-delete. Every
+completed attempt, including report mode, advances the once-per-day schedule.
 
 Default: `report`.
 
@@ -567,7 +620,8 @@ Default: `report`.
 
 Whether the provider should check the schedule during initialization or turn sync.
 
-Default: `false` for both.
+Default: `true` for both. Disable these checks explicitly if dream runs are not
+wanted during provider lifecycle hooks.
 
 Report-only example:
 

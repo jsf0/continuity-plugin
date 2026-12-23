@@ -120,6 +120,7 @@ class ContinuityConfig:
     reranker_enabled: bool = False
     reranker_backend: str = "none"
     reranker_model: str | None = None
+    reranker_score_activation: str = "sigmoid"
     reranker_min_score: float = 0.15
     reranker_weight: float = 2.0
     reranker_top_k: int = 20
@@ -158,6 +159,9 @@ class ContinuityConfig:
         reranker_backend = str(reranker.get("backend") or "none")
         if reranker_backend not in VALID_RERANKER_BACKENDS:
             reranker_backend = "none"
+        reranker_score_activation = str(reranker.get("score_activation") or "sigmoid")
+        if reranker_score_activation not in {"sigmoid", "identity"}:
+            reranker_score_activation = "sigmoid"
         dream_mode = str(dream.get("mode") or "report").strip().lower()
         if dream_mode not in {"report", "archive-safe", "archive-all-candidates"}:
             dream_mode = "report"
@@ -183,6 +187,7 @@ class ContinuityConfig:
             reranker_enabled=_bool(reranker.get("enabled"), False),
             reranker_backend=reranker_backend,
             reranker_model=_optional_str(reranker.get("model")),
+            reranker_score_activation=reranker_score_activation,
             reranker_min_score=min(1.0, max(0.0, _float(reranker.get("min_score"), 0.15))),
             reranker_weight=max(0.0, _float(reranker.get("weight"), 2.0)),
             reranker_top_k=max(1, _int(reranker.get("top_k"), 20)),

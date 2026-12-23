@@ -49,14 +49,16 @@ class CandidateNormalizer:
 
         return replace(
             candidate,
-            title=" ".join(candidate.title.split()),
+            title=" ".join(redact_sensitive_text(candidate.title).split()),
             summary=truncate_text(
                 redact_sensitive_text(" ".join(candidate.summary.split())),
                 max_chars=self.max_summary_chars,
             ),
             details=details,
-            tags=_normalize_tags(candidate.tags),
-            entities=_normalize_entities(candidate.entities),
+            tags=_normalize_tags([redact_sensitive_text(tag) for tag in candidate.tags]),
+            entities=_normalize_entities(
+                [redact_sensitive_text(entity) for entity in candidate.entities]
+            ),
             trust_level=candidate.trust_level or "corpus_distilled",
             review=review,
         )
@@ -102,7 +104,15 @@ class SafetyGate:
 
 def _candidate_text(candidate: CandidateRecord) -> str:
     return "\n".join(
-        part for part in [candidate.title, candidate.summary, candidate.details or ""] if part
+        part
+        for part in [
+            candidate.title,
+            candidate.summary,
+            candidate.details or "",
+            *candidate.tags,
+            *candidate.entities,
+        ]
+        if part
     )
 
 

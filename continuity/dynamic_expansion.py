@@ -133,19 +133,11 @@ def _collect_record_terms(
                 or stats.is_generic(normalized, max_document_fraction=0.6)
             ):
                 continue
-            # Prefer metadata whose record also contains at least one query token.
-            record_terms = tokenize_text(
-                " ".join(
-                    [
-                        record.title,
-                        record.summary,
-                        record.details or "",
-                        *record.tags,
-                        *record.entities,
-                    ]
-                )
-            )
-            if not (record_terms & query_tokens):
+            # Require the strong query anchor in structured metadata, not merely
+            # in prose. A generic tag such as "use" must not harvest unrelated
+            # entities from an otherwise unrelated record.
+            metadata_terms = tokenize_text(" ".join([*record.tags, *record.entities]))
+            if not (metadata_terms & query_tokens):
                 continue
             score = base * stats.idf(normalized)
             existing = proposed.get(normalized)

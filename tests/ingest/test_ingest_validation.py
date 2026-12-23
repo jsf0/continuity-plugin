@@ -90,7 +90,7 @@ def test_safety_gate_rejects_prompt_injection_like_text() -> None:
 
 
 def test_safety_gate_rejects_secret_like_text() -> None:
-    fake_secret = "token=" + "x" * 12
+    fake_secret = "token=" + "x" * 12  # pragma: allowlist secret
     candidate = _candidate(details=f"The source says {fake_secret}")
 
     rejection = SafetyGate().assess(candidate)

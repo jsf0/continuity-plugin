@@ -7,7 +7,6 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
-from .models import utc_now
 from .record_quality import enrich_record_metadata
 from .store import ContinuityStore
 
@@ -124,9 +123,9 @@ def apply_quality_backfill(
 ) -> QualityBackfillReport:
     """Persist recomputed quality JSON for records whose quality differs.
 
-    Only ``quality_json`` and ``updated_at`` are updated.  Tags, entities,
-    details, embedding text, FTS rows, vectors, and association edges are left
-    untouched so diagnostics do not become retrieval content.
+    Only ``quality_json`` is updated.  Tags, entities, details, embedding text,
+    FTS rows, vectors, association edges, and the content-update timestamp are
+    left untouched so diagnostics do not become retrieval content or freshness.
     """
 
     records = store.list_records()
@@ -143,12 +142,11 @@ def apply_quality_backfill(
         if limit is not None and len(changed) >= limit:
             break
 
-    now = utc_now()
     with store.connect() as conn:
         for record_id, quality in changed:
             conn.execute(
-                "UPDATE context_records SET quality_json = ?, updated_at = ? WHERE id = ?",
-                (json.dumps(quality, sort_keys=True), now, record_id),
+                "UPDATE context_records SET quality_json = ? WHERE id = ?",
+                (json.dumps(quality, sort_keys=True), record_id),
             )
 
     report = build_quality_backfill_report(store, limit=limit or 100, active_only=active_only)

@@ -1,6 +1,7 @@
+---
 name: CI
 
-on:
+'on':
   push:
     branches: [main]
   pull_request:
@@ -21,15 +22,15 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: ${{ matrix.python-version }}
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@e58605a9b6da7c637471fab8847a5e5a6b8df081
         with:
           enable-cache: true
 
@@ -54,8 +55,8 @@ jobs:
       - name: Run small-model context demo
         run: uv run python scripts/demo-small-model-context.py
 
-      - name: Run isolated plugin smoke test
-        run: ./scripts/smoke-test.sh
+      - name: Smoke-test maintenance script entry point
+        run: uv run python -S scripts/report-record-quality.py --help
 
       - name: Build package
         run: uv build
@@ -75,4 +76,45 @@ jobs:
           for required in ["continuity/plugin.yaml", "continuity/py.typed"]:
               assert required in names, f"missing {required}"
               print(required, "OK")
+          with zipfile.ZipFile(wheel) as z:
+              dist_info = next(
+                  name.rsplit("/", 1)[0]
+                  for name in names
+                  if name.endswith("METADATA")
+              )
+              metadata = z.read(f"{dist_info}/METADATA").decode()
+              assert "Version: 0.3.0" in metadata
+              entry_points = z.read(f"{dist_info}/entry_points.txt").decode()
+              assert "[hermes_agent.memory_providers]" in entry_points
+              assert "continuity = continuity:register" in entry_points
+          print("version and provider entry point OK")
           PY
+
+  installed-smoke:
+    name: Real Hermes installed-plugin smoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out continuity
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: continuity-plugin
+      - name: Check out Hermes
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: NousResearch/hermes-agent
+          path: hermes-agent
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@e58605a9b6da7c637471fab8847a5e5a6b8df081
+      - name: Install Hermes runtime
+        run: |
+          python -m venv hermes-agent/venv
+          uv pip install --python hermes-agent/venv/bin/python ./hermes-agent
+      - name: Run installed-plugin smoke test
+        env:
+          HERMES_AGENT_HOME: ${{ github.workspace }}/hermes-agent
+        run: ./scripts/smoke-test.sh
+        working-directory: continuity-plugin

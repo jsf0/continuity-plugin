@@ -25,6 +25,9 @@ def build_mirrored_memory_record(
     target: str,
     content: str,
     scope_project: str | None,
+    scope_user: str | None = None,
+    scope_repo: str | None = None,
+    scope_profile: str | None = None,
 ) -> ContextRecord | None:
     """Build a continuity record from a Hermes built-in memory write.
 
@@ -53,11 +56,21 @@ def build_mirrored_memory_record(
     )
     extracted = extract_metadata(sanitized)
     record = ContextRecord.new(
-        id=mirrored_memory_record_id(normalized_target, content),
+        id=mirrored_memory_record_id(
+            normalized_target,
+            content,
+            scope_project=record_scope,
+            scope_user=scope_user,
+            scope_repo=scope_repo,
+            scope_profile=scope_profile,
+        ),
         kind=kind,
         title=semantic_memory_title(sanitized),
         summary=sanitized,
+        scope_user=scope_user,
         scope_project=record_scope,
+        scope_repo=scope_repo,
+        scope_profile=scope_profile,
         tags=_tags_for_record(normalized_target, kind, extracted.tags),
         entities=list(extracted.entities),
         sources=[source],
@@ -69,13 +82,30 @@ def build_mirrored_memory_record(
     return record
 
 
-def mirrored_memory_record_id(target: str, content: str) -> str:
-    """Return stable mirror id for a memory target/content pair."""
+def mirrored_memory_record_id(
+    target: str,
+    content: str,
+    *,
+    scope_project: str | None = None,
+    scope_user: str | None = None,
+    scope_repo: str | None = None,
+    scope_profile: str | None = None,
+) -> str:
+    """Return stable mirror id for a target/content/scope tuple."""
 
     normalized_target = target.strip().lower()
     sanitized = sanitize_memory_write_content(content)
     normalized = normalize_memory_write_content(sanitized)
-    digest = hashlib.sha256(f"{normalized_target}\0{normalized}".encode()).hexdigest()[:16]
+    scope = "\0".join(
+        scope or "" for scope in (scope_user, scope_project, scope_repo, scope_profile)
+    )
+    if scope:
+        digest = hashlib.sha256(f"{normalized_target}\0{scope}\0{normalized}".encode()).hexdigest()[
+            :16
+        ]
+    else:
+        # Preserve IDs used by pre-scope mirror records.
+        digest = hashlib.sha256(f"{normalized_target}\0{normalized}".encode()).hexdigest()[:16]
     return f"mirror_{normalized_target}_{digest}"
 
 

@@ -35,11 +35,19 @@ class RerankerBackend(Protocol):
 class SentenceTransformersRerankerBackend:
     """Local sentence-transformers CrossEncoder reranker backend."""
 
-    def __init__(self, *, model: str = "BAAI/bge-reranker-base") -> None:
+    def __init__(
+        self, *, model: str = "BAAI/bge-reranker-base", score_activation: str = "sigmoid"
+    ) -> None:
+        if score_activation not in {"sigmoid", "identity"}:
+            raise ValueError("score_activation must be sigmoid or identity")
         self.model = model
+        self.score_activation = score_activation
         self._model: object | None = None
+        self.last_error: str | None = None
 
     def is_available(self) -> bool:
+        if self.last_error is not None:
+            return False
         try:
             import sentence_transformers  # noqa: F401
         except Exception:
@@ -49,15 +57,23 @@ class SentenceTransformersRerankerBackend:
     def rerank(self, query: str, records: list[ContextRecord]) -> list[RerankHit]:
         if not records:
             return []
-        model = self._load_model()
-        pairs = [(query, _record_text(record)) for record in records]
-        raw_scores = model.predict(  # type: ignore[attr-defined]
-            pairs,
-            show_progress_bar=False,
-        )
-        scores = _scores_to_float_list(raw_scores)
+        try:
+            model = self._load_model()
+            pairs = [(query, _record_text(record)) for record in records]
+            raw_scores = model.predict(  # type: ignore[attr-defined]
+                pairs,
+                show_progress_bar=False,
+            )
+            scores = _scores_to_float_list(raw_scores)
+        except Exception as exc:
+            self.last_error = str(exc)
+            return []
+        self.last_error = None
         return [
-            RerankHit(record_id=record.id, score=_normalize_score(score))
+            RerankHit(
+                record_id=record.id,
+                score=_normalize_score(score, activation=self.score_activation),
+            )
             for record, score in zip(records, scores, strict=True)
         ]
 
@@ -79,7 +95,8 @@ def build_reranker_backend(config: object) -> RerankerBackend | None:
     if backend_name not in RERANKER_BACKENDS:
         return None
     return SentenceTransformersRerankerBackend(
-        model=str(getattr(config, "reranker_model", None) or "BAAI/bge-reranker-base")
+        model=str(getattr(config, "reranker_model", None) or "BAAI/bge-reranker-base"),
+        score_activation=str(getattr(config, "reranker_score_activation", "sigmoid")),
     )
 
 
@@ -97,11 +114,13 @@ def _scores_to_float_list(value: object) -> list[float]:
     return [float(item) for item in iterable]  # type: ignore[union-attr]
 
 
-def _normalize_score(score: float) -> float:
-    """Normalize CrossEncoder output into an approximate 0..1 relevance score."""
+def _normalize_score(score: float, *, activation: str = "sigmoid") -> float:
+    """Normalize a CrossEncoder score using an explicit output contract."""
 
-    if 0.0 <= score <= 1.0:
-        return score
+    if activation == "identity":
+        return min(1.0, max(0.0, score))
+    if activation != "sigmoid":
+        raise ValueError(f"unsupported score activation: {activation}")
     try:
         return 1.0 / (1.0 + math.exp(-score))
     except OverflowError:

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from .config import DreamConfig, RetrievalGateConfig, SemanticCandidatesConfig
 from .dream import run_dream_cycle
-from .embeddings import VectorBackend
+from .embeddings import VectorBackend, index_records
 from .models import ContextRecord, SkillLink, SourceRef
 from .quality_backfill import apply_quality_backfill, build_quality_backfill_report
 from .record_quality import enrich_record_metadata
@@ -19,6 +20,7 @@ from .retrieval import (
     candidate_to_debug_dict,
     tuning_advice_for_reason,
 )
+from .security import is_safe_memory_text
 from .staleness import find_stale_candidates
 from .store import ContinuityStore
 
@@ -47,6 +49,14 @@ CONTINUITY_SEARCH_SCHEMA: dict[str, object] = {
             "include_stale": {
                 "type": "boolean",
                 "description": "Include archived, retracted, and expired records for inspection.",
+            },
+            "query_context": {
+                "type": "object",
+                "description": "Optional context labels used to partition retrieval.",
+            },
+            "comparison_intent": {
+                "type": "boolean",
+                "description": "Allow conflicting context partitions for comparison queries.",
             },
         },
         "required": ["query"],
@@ -211,6 +221,14 @@ CONTINUITY_DEBUG_RETRIEVAL_SCHEMA: dict[str, object] = {
                 "type": "boolean",
                 "description": "Include stale records.",
             },
+            "query_context": {
+                "type": "object",
+                "description": "Optional context labels used to partition retrieval.",
+            },
+            "comparison_intent": {
+                "type": "boolean",
+                "description": "Allow conflicting context partitions for comparison queries.",
+            },
         },
         "required": ["query"],
     },
@@ -346,6 +364,8 @@ def handle_search(
     association_max_hops: int = 2,
     gate_config: RetrievalGateConfig | None = None,
     semantic_config: SemanticCandidatesConfig | None = None,
+    scope_predicate: Callable[[ContextRecord], bool] | None = None,
+    project_scope_boost: float = 1.0,
 ) -> dict[str, object]:
     query = str(args.get("query") or "").strip()
     if not query:
@@ -368,11 +388,15 @@ def handle_search(
         association_max_hops=association_max_hops,
         gate_config=gate_config,
         semantic_config=semantic_config,
+        scope_predicate=scope_predicate,
+        project_scope_boost=project_scope_boost,
     ).search(
         query,
         scope_project=scope_project,
         limit=limit,
         include_stale=include_stale,
+        query_context=args.get("query_context"),
+        comparison_intent=_bool(args.get("comparison_intent"), False),
     )
     return {
         "success": True,
@@ -381,12 +405,17 @@ def handle_search(
     }
 
 
-def handle_get(store: ContinuityStore, args: dict[str, Any]) -> dict[str, object]:
+def handle_get(
+    store: ContinuityStore,
+    args: dict[str, Any],
+    *,
+    scope_predicate: Callable[[ContextRecord], bool] | None = None,
+) -> dict[str, object]:
     record_id = str(args.get("id") or "").strip()
     if not record_id:
         return {"success": False, "error": "id is required for continuity_get"}
     record = store.get_record(record_id)
-    if record is None:
+    if record is None or (scope_predicate is not None and not scope_predicate(record)):
         return {"success": False, "error": f"record not found: {record_id}"}
     return {
         "success": True,
@@ -437,12 +466,17 @@ def _json_dict(value: object) -> dict[str, object]:
     return parsed if isinstance(parsed, dict) else {}
 
 
-def handle_hydrate(store: ContinuityStore, args: dict[str, Any]) -> dict[str, object]:
+def handle_hydrate(
+    store: ContinuityStore,
+    args: dict[str, Any],
+    *,
+    scope_predicate: Callable[[ContextRecord], bool] | None = None,
+) -> dict[str, object]:
     record_id = str(args.get("id") or "").strip()
     if not record_id:
         return {"success": False, "error": "id is required for continuity_hydrate"}
     record = store.get_record(record_id)
-    if record is None:
+    if record is None or (scope_predicate is not None and not scope_predicate(record)):
         return {"success": False, "error": f"record not found: {record_id}"}
     max_chars = _bounded_int(args.get("max_chars"), default=8000, minimum=0, maximum=100000)
     return {
@@ -452,7 +486,12 @@ def handle_hydrate(store: ContinuityStore, args: dict[str, Any]) -> dict[str, ob
     }
 
 
-def handle_add(store: ContinuityStore, args: dict[str, Any]) -> dict[str, object]:
+def handle_add(
+    store: ContinuityStore,
+    args: dict[str, Any],
+    *,
+    upsert_record: Callable[[ContextRecord], None] | None = None,
+) -> dict[str, object]:
     missing = [
         name for name in ("kind", "title", "summary") if not str(args.get(name) or "").strip()
     ]
@@ -481,12 +520,17 @@ def handle_add(store: ContinuityStore, args: dict[str, Any]) -> dict[str, object
         )
     except (TypeError, ValueError) as exc:
         return {"success": False, "error": str(exc)}
+    if not is_safe_memory_text(json.dumps(record.to_dict(), ensure_ascii=False)):
+        return {"success": False, "error": "record contains unsafe or secret content"}
     try:
         record, _assessment = enrich_record_metadata(record)
         skill_links = _skill_links(record.id, args.get("skill_links"))
     except (TypeError, ValueError) as exc:
         return {"success": False, "error": str(exc)}
-    store.upsert_record(record)
+    if upsert_record is not None:
+        upsert_record(record)
+    else:
+        store.upsert_record(record)
     store.replace_skill_links(record.id, skill_links)
     return {
         "success": True,
@@ -512,6 +556,8 @@ def handle_debug_retrieval(
     association_max_hops: int = 2,
     gate_config: RetrievalGateConfig | None = None,
     semantic_config: SemanticCandidatesConfig | None = None,
+    scope_predicate: Callable[[ContextRecord], bool] | None = None,
+    project_scope_boost: float = 1.0,
 ) -> dict[str, object]:
     query = str(args.get("query") or "").strip()
     if not query:
@@ -535,11 +581,15 @@ def handle_debug_retrieval(
         association_max_hops=association_max_hops,
         gate_config=gate_config,
         semantic_config=semantic_config,
+        scope_predicate=scope_predicate,
+        project_scope_boost=project_scope_boost,
     ).debug_search(
         query,
         scope_project=_optional_str(args.get("scope_project")),
         limit=limit,
         include_stale=_bool(args.get("include_stale"), False),
+        query_context=args.get("query_context"),
+        comparison_intent=_bool(args.get("comparison_intent"), False),
     )
     rejected_items = [candidate_to_debug_dict(item) for item in debug["rejected"]]
     activation_trace = debug.get("activation_trace", {})
@@ -634,10 +684,12 @@ def handle_rebuild_associations(
     *,
     edge_creation_threshold: float = 0.25,
     out_degree_cap: int = 20,
+    candidate_limit: int = 250,
 ) -> dict[str, object]:
     result = store.rebuild_association_edges(
         edge_creation_threshold=edge_creation_threshold,
         out_degree_cap=out_degree_cap,
+        candidate_limit=candidate_limit,
     )
     return {"success": True, **result}
 
@@ -649,45 +701,61 @@ def handle_reindex_vectors(
     vector_backend: VectorBackend | None = None,
     backend_name: str = "none",
     model: str | None = None,
+    batch_size: int = 32,
 ) -> dict[str, object]:
     if vector_backend is None:
         return {"success": False, "error": "vector backend is not configured"}
     if not vector_backend.is_available():
         return {"success": False, "error": "vector backend is not available"}
     include_stale = _bool(args.get("include_stale"), False)
-    indexed = 0
-    skipped = 0
-    for record in store.list_records():
-        if not include_stale and record.status != "active":
-            skipped += 1
-            continue
-        vector_backend.upsert(
-            record.id,
-            record.with_embedding_text().embedding_text or record.embedding_text or "",
-        )
-        indexed += 1
+    records = store.list_records()
+    selected = [record for record in records if include_stale or record.status == "active"]
+    index_records(
+        vector_backend,
+        selected,
+        batch_size=batch_size,
+        include_stale=include_stale,
+    )
+    last_error = getattr(vector_backend, "last_error", None)
+    if last_error:
+        return {"success": False, "error": last_error}
     return {
         "success": True,
-        "indexed": indexed,
-        "skipped": skipped,
+        "indexed": len(selected),
+        "skipped": len(records) - len(selected),
         "backend": backend_name,
         "model": model,
     }
 
 
-def handle_delete(store: ContinuityStore, args: dict[str, Any]) -> dict[str, object]:
+def handle_delete(
+    store: ContinuityStore,
+    args: dict[str, Any],
+    *,
+    scope_predicate: Callable[[ContextRecord], bool] | None = None,
+) -> dict[str, object]:
     record_id = str(args.get("id") or "").strip()
     if not record_id:
         return {"success": False, "error": "id is required for continuity_delete"}
-    existed = store.get_record(record_id) is not None
+    record = store.get_record(record_id)
+    if record is None or (scope_predicate is not None and not scope_predicate(record)):
+        return {"success": False, "error": f"record not found: {record_id}"}
     store.delete_record(record_id)
-    return {"success": True, "deleted": existed, "id": record_id}
+    return {"success": True, "deleted": True, "id": record_id}
 
 
-def handle_archive(store: ContinuityStore, args: dict[str, Any]) -> dict[str, object]:
+def handle_archive(
+    store: ContinuityStore,
+    args: dict[str, Any],
+    *,
+    scope_predicate: Callable[[ContextRecord], bool] | None = None,
+) -> dict[str, object]:
     record_id = str(args.get("id") or "").strip()
     if not record_id:
         return {"success": False, "error": "id is required for continuity_archive"}
+    record = store.get_record(record_id)
+    if record is None or (scope_predicate is not None and not scope_predicate(record)):
+        return {"success": False, "error": f"record not found: {record_id}"}
     archived = store.archive_record(
         record_id,
         reason=_optional_str(args.get("reason")),
@@ -696,10 +764,18 @@ def handle_archive(store: ContinuityStore, args: dict[str, Any]) -> dict[str, ob
     return {"success": True, "archived": archived, "id": record_id}
 
 
-def handle_restore(store: ContinuityStore, args: dict[str, Any]) -> dict[str, object]:
+def handle_restore(
+    store: ContinuityStore,
+    args: dict[str, Any],
+    *,
+    scope_predicate: Callable[[ContextRecord], bool] | None = None,
+) -> dict[str, object]:
     record_id = str(args.get("id") or "").strip()
     if not record_id:
         return {"success": False, "error": "id is required for continuity_restore"}
+    record = store.get_record(record_id)
+    if record is None or (scope_predicate is not None and not scope_predicate(record)):
+        return {"success": False, "error": f"record not found: {record_id}"}
     restored = store.restore_record(record_id)
     return {"success": True, "restored": restored, "id": record_id}
 
@@ -710,6 +786,7 @@ def handle_dream(
     *,
     config: DreamConfig,
     stale_after_days: int = 180,
+    vector_model: str | None = None,
 ) -> dict[str, object]:
     limit = _bounded_int(
         args.get("limit"),
@@ -724,13 +801,17 @@ def handle_dream(
         mode=mode,
         stale_after_days=stale_after_days,
         limit=limit,
+        vector_model=vector_model,
     )
 
 
 def handle_prune_stale(
     store: ContinuityStore, args: dict[str, Any], *, stale_after_days: int = 180
 ) -> dict[str, object]:
-    dry_run = _bool(args.get("dry_run"), True)
+    try:
+        dry_run = _strict_bool(args.get("dry_run"), default=True)
+    except ValueError as exc:
+        return {"success": False, "dry_run": True, "error": str(exc)}
     mode = str(args.get("mode") or "archive").strip().lower()
     if mode not in {"archive", "delete"}:
         return {"success": False, "error": "mode must be archive or delete"}
@@ -811,6 +892,20 @@ def _bounded_float(value: object, *, default: float) -> float:
     return min(1.0, max(0.0, parsed))
 
 
+def _strict_bool(value: object, *, default: bool) -> bool:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"1", "true", "yes", "on"}:
+            return True
+        if normalized in {"0", "false", "no", "off"}:
+            return False
+    raise ValueError("dry_run must be a boolean")
+
+
 def _bool(value: object, default: bool) -> bool:
     if value is None:
         return default
@@ -833,7 +928,9 @@ def _string_list(value: object) -> list[str]:
         return []
     if not isinstance(value, list):
         raise ValueError("expected list of strings")
-    return [str(item).strip() for item in value if str(item).strip()]
+    if any(not isinstance(item, str) for item in value):
+        raise ValueError("expected list of strings")
+    return [item.strip() for item in value if item.strip()]
 
 
 def _dict_list(value: object) -> list[dict[str, object]]:
@@ -841,4 +938,6 @@ def _dict_list(value: object) -> list[dict[str, object]]:
         return []
     if not isinstance(value, list):
         raise ValueError("expected list of objects")
-    return [item for item in value if isinstance(item, dict)]
+    if any(not isinstance(item, dict) for item in value):
+        raise ValueError("expected list of objects")
+    return list(value)

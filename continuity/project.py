@@ -69,6 +69,42 @@ def _record_in_project_scope(record: ContextRecord, project: ProjectContext) -> 
     return bool(record.scope_project and record.scope_project == project.display_name)
 
 
+def record_matches_project_context(
+    record: ContextRecord,
+    project: ProjectContext | None,
+    *,
+    include_global: bool = True,
+) -> bool:
+    """Return whether a record belongs to the current project context.
+
+    Unscoped records are global memories and remain visible unless explicitly
+    excluded. Project-scoped records must match a stable project identity; a
+    display-name-only match is accepted for compatibility with existing records.
+    """
+    if project is None:
+        return True
+    has_project_scope = bool(record.scope_project or record.scope_repo)
+    if not has_project_scope:
+        return include_global
+    identities = {
+        identity
+        for identity in (
+            project.project_id,
+            project.display_name,
+            project.repo_remote,
+        )
+        if identity
+    }
+    if record.scope_repo and record.scope_repo in identities:
+        return True
+    if record.scope_project and record.scope_project in identities:
+        return True
+    # Generic root scopes are not a stable project identity.
+    if record.scope_project in {"root", ".", ""} and not record.scope_repo:
+        return include_global
+    return False
+
+
 def _truncate_item(value: str, max_chars: int = 280) -> str:
     text = " ".join(value.split())
     if len(text) <= max_chars:

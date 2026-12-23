@@ -8,9 +8,30 @@ trap 'rm -rf "$TMP_HOME"' EXIT
 export HERMES_HOME="$TMP_HOME"
 export TERMINAL_CWD="$ROOT_DIR"
 
+cat > "$TMP_HOME/config.yaml" <<'YAML'
+memory:
+  provider: continuity
+  continuity:
+    vector:
+      enabled: true
+      backend: sqlite-hash
+YAML
+
 "$ROOT_DIR/scripts/install.sh" >/dev/null
 
-if command -v uv >/dev/null 2>&1; then
+if [[ -z "${HERMES_AGENT_HOME:-}" ]]; then
+  if [[ -d "$HOME/.hermes/hermes-agent" ]]; then
+    HERMES_AGENT_HOME="$HOME/.hermes/hermes-agent"
+  else
+    echo "A real Hermes checkout is required for the installed-plugin smoke test." >&2
+    exit 1
+  fi
+fi
+export HERMES_AGENT_HOME
+
+if [[ -x "$HERMES_AGENT_HOME/venv/bin/python" ]]; then
+  PY=("$HERMES_AGENT_HOME/venv/bin/python")
+elif command -v uv >/dev/null 2>&1; then
   PY=(uv run python)
 else
   PY=(python)
@@ -25,36 +46,18 @@ import sys
 from pathlib import Path
 
 ROOT = Path(os.environ["TERMINAL_CWD"])
-HERMES_HOME = Path(os.environ["HERMES_HOME"])
+HERMES_HOME = Path(os.environ["HERMES_HOME"]).resolve()
+hermes_agent = Path(os.environ["HERMES_AGENT_HOME"])
+sys.path.insert(0, str(hermes_agent))
+from plugins.memory import load_memory_provider
 
-hermes_agent = Path.home() / ".hermes" / "hermes-agent"
-provider = None
-if hermes_agent.exists():
-    try:
-        sys.path.insert(0, str(hermes_agent))
-        from plugins.memory import load_memory_provider
+provider = load_memory_provider("continuity")
+assert provider is not None, "Hermes could not load the installed continuity plugin"
+module = sys.modules.get(type(provider).__module__)
+module_file = Path(getattr(module, "__file__", "")).resolve()
+assert HERMES_HOME in module_file.parents, module_file
 
-        provider = load_memory_provider("continuity")
-        assert provider is not None, "Hermes memory loader could not load installed continuity plugin"
-    except Exception as exc:  # noqa: BLE001 - any loader import failure falls back
-        # The real Hermes loader imports hermes_cli, whose dependencies
-        # (e.g. ruamel.yaml) may be absent from a bare development
-        # checkout.  The smoke test still exercises the provider fully
-        # through the in-repo implementation.
-        print(f"note: real Hermes loader unavailable ({exc}); using in-repo provider")
-        sys.path = [p for p in sys.path if p != str(hermes_agent)]
-        provider = None
-if provider is None:
-    sys.path.insert(0, str(ROOT))
-    from continuity import ContinuityProvider
-
-    provider = ContinuityProvider()
-
-provider.initialize(
-    "phase8-smoke",
-    hermes_home=str(HERMES_HOME),
-    continuity_config={"vector": {"enabled": True, "backend": "sqlite-hash"}},
-)
+provider.initialize("phase8-smoke", hermes_home=str(HERMES_HOME), cwd=str(ROOT))
 
 add = json.loads(
     provider.handle_tool_call(

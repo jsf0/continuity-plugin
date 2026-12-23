@@ -8,6 +8,7 @@ phases described in ``docs/SPEC.md``.
 from __future__ import annotations
 
 import json
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -18,7 +19,12 @@ from .embeddings import VectorBackend, build_vector_backend, index_records
 from .extraction import extract_records_from_messages
 from .memory_mirror import build_mirrored_memory_record, mirrored_memory_record_id
 from .models import ContextRecord
-from .project import ProjectContext, build_project_capsule, detect_project
+from .project import (
+    ProjectContext,
+    build_project_capsule,
+    detect_project,
+    record_matches_project_context,
+)
 from .reranking import RerankerBackend, build_reranker_backend
 from .retrieval import ContinuityRetriever, RetrievalHit
 from .store import ContinuityStore
@@ -77,9 +83,14 @@ class ContinuityProvider(MemoryProvider):
         self._store: ContinuityStore | None = None
         self._config = ContinuityConfig()
         self._project: ProjectContext | None = None
+        self._scope_user = ""
+        self._scope_profile = ""
         self._vector_backend: VectorBackend | None = None
         self._reranker_backend: RerankerBackend | None = None
         self._turn_index = 0
+        self._prefetch_cache: dict[tuple[str, str], str] = {}
+        self._prefetch_lock = threading.Lock()
+        self._config_error: str | None = None
 
     @property
     def name(self) -> str:
@@ -89,8 +100,7 @@ class ContinuityProvider(MemoryProvider):
         """Return whether the provider can run in this environment."""
         return True
 
-    @staticmethod
-    def _load_native_config() -> dict:
+    def _load_native_config(self) -> dict:
         """Read the ``memory.continuity`` section from the active Hermes config.
 
         Best-effort: any failure yields an empty mapping (all-default config),
@@ -102,8 +112,10 @@ class ContinuityProvider(MemoryProvider):
 
             memory = load_config().get("memory", {})
             section = memory.get("continuity", {}) if isinstance(memory, dict) else {}
+            self._config_error = None
             return section if isinstance(section, dict) else {}
-        except Exception:
+        except Exception as exc:
+            self._config_error = str(exc)
             return {}
 
     def initialize(self, session_id: str, **kwargs: object) -> None:
@@ -122,6 +134,7 @@ class ContinuityProvider(MemoryProvider):
         self._data_dir = data_dir
         self._platform = str(kwargs.get("platform") or "")
         self._agent_context = str(kwargs.get("agent_context") or "")
+        self._config_error = None
         raw_config = kwargs.get("continuity_config")
         if not isinstance(raw_config, dict):
             # Hermes core passes only session-scoping kwargs to initialize()
@@ -133,15 +146,42 @@ class ContinuityProvider(MemoryProvider):
             # ran FTS-only with both semantic backends disabled.
             raw_config = self._load_native_config()
         self._config = ContinuityConfig.from_mapping(raw_config)
-        self._project = detect_project()
+        self._project = detect_project(cwd=kwargs.get("cwd"))
+        self._scope_user = str(kwargs.get("user_id") or kwargs.get("user_id_alt") or "")
+        self._scope_profile = str(kwargs.get("agent_identity") or "")
         self._store = ContinuityStore(data_dir / "continuity.db")
         self._store.migrate()
         self._vector_backend = build_vector_backend(self._config, self._store)
         self._reranker_backend = build_reranker_backend(self._config)
-        index_records(self._vector_backend, self._store.list_records())
+        index_records(
+            self._vector_backend,
+            self._store.list_records(),
+            batch_size=self._config.embedding_batch_size,
+        )
         self._initialized = True
         if self._config.dream.enabled and self._config.dream.run_on_initialize:
             self._maybe_run_scheduled_dream(now=datetime.now(UTC))
+
+    def on_session_switch(
+        self,
+        new_session_id: str,
+        *,
+        parent_session_id: str = "",
+        reset: bool = False,
+        rewound: bool = False,
+        **kwargs: object,
+    ) -> None:
+        """Rebind per-session state without discarding durable memories."""
+        _ = (parent_session_id, reset, rewound)
+        if not new_session_id:
+            return
+        self._session_id = new_session_id
+        self._turn_index = 0
+        with self._prefetch_lock:
+            self._prefetch_cache.clear()
+        cwd = kwargs.get("cwd")
+        if cwd:
+            self._project = detect_project(cwd=cwd)
 
     def system_prompt_block(self) -> str:
         """Return continuity operating guidance plus optional pinned records."""
@@ -159,6 +199,7 @@ class ContinuityProvider(MemoryProvider):
             record
             for record in self._store.list_records()
             if record.status == "active"
+            and self._scope_predicate()(record)
             and record.kind in set(config.kinds)
             and record.importance >= config.min_importance
             and not (
@@ -198,11 +239,20 @@ class ContinuityProvider(MemoryProvider):
         *,
         session_id: str = "",
         scope_project: str | None = None,
+        query_context: object = None,
+        comparison_intent: bool = False,
     ) -> str:
         """Retrieve compact relevant continuity context for the current turn."""
-        _ = session_id
         if not self._store or not query.strip():
             return ""
+        effective_session_id = session_id or self._session_id
+        cache_key = (effective_session_id, query)
+        cacheable = scope_project is None and query_context is None and not comparison_intent
+        if cacheable:
+            with self._prefetch_lock:
+                cached = self._prefetch_cache.pop(cache_key, None)
+            if cached is not None:
+                return cached
         effective_scope = scope_project or self._project_display_name()
         hits = ContinuityRetriever(
             self._store,
@@ -221,10 +271,14 @@ class ContinuityProvider(MemoryProvider):
             association_max_hops=self._config.association_graph.max_hops,
             gate_config=self._config.retrieval_gates,
             semantic_config=self._config.semantic_candidates,
+            scope_predicate=self._scope_predicate(scope_project),
+            project_scope_boost=self._config.project_scope_boost,
         ).search(
             query,
             scope_project=effective_scope,
             limit=self._config.max_records,
+            query_context=query_context,
+            comparison_intent=comparison_intent,
         )
         selected = [hit for hit in hits if hit.score >= self._config.min_score]
         output, included = _format_prefetch_context(
@@ -250,8 +304,13 @@ class ContinuityProvider(MemoryProvider):
         return output
 
     def queue_prefetch(self, query: str, *, session_id: str = "") -> None:
-        """No-op until retrieval/background prefetch exists."""
-        _ = (query, session_id)
+        """Compute recall on Hermes' background worker for the next turn."""
+        if not self._store or not query.strip():
+            return
+        effective_session_id = session_id or self._session_id
+        output = self.prefetch(query, session_id=effective_session_id)
+        with self._prefetch_lock:
+            self._prefetch_cache[(effective_session_id, query)] = output
 
     def sync_turn(self, user_content: str, assistant_content: str, *, session_id: str = "") -> None:
         """Persist a lightweight per-turn observation for later consolidation."""
@@ -270,12 +329,48 @@ class ContinuityProvider(MemoryProvider):
             self._maybe_run_scheduled_dream(now=datetime.now(UTC))
 
     def on_session_end(self, messages: list[dict[str, Any]]) -> None:
-        """Consolidate clear durable memories at session boundaries."""
+        """Consolidate durable memories without losing stored observations."""
         if not self._store or not self._config.consolidate_on_session_end:
             return
-        user_turns = sum(1 for message in messages if message.get("role") == "user")
+        effective_session_id = self._session_id
+        extraction_messages = list(messages or [])
+        observation_messages: list[dict[str, Any]] = []
+        for observation in self._store.list_unconsolidated_observations(effective_session_id):
+            if observation.get("user_content"):
+                observation_messages.append(
+                    {"role": "user", "content": str(observation["user_content"])}
+                )
+            if observation.get("assistant_content"):
+                observation_messages.append(
+                    {"role": "assistant", "content": str(observation["assistant_content"])}
+                )
+        # Always include stored observations; stable record IDs dedupe any
+        # overlap with the final transcript while preserving earlier facts.
+        extraction_messages = [*observation_messages, *extraction_messages]
+        user_turns = len(
+            {
+                str(message.get("content") or "")
+                for message in extraction_messages
+                if message.get("role") == "user" and str(message.get("content") or "").strip()
+            }
+        )
         if user_turns < self._config.consolidate_min_turns:
             return
+        records = extract_records_from_messages(
+            session_id=effective_session_id,
+            messages=extraction_messages,
+            scope_project=self._project_display_name(),
+        )
+        for record in records:
+            self._upsert_record(record)
+        self._update_project_capsule()
+        # Extraction and all writes completed; only then consume observations.
+        self._store.mark_session_observations_consolidated(effective_session_id)
+
+    def on_pre_compress(self, messages: list[dict[str, Any]]) -> str:
+        """Checkpoint durable facts before Hermes compresses the transcript."""
+        if not self._store or not messages:
+            return ""
         records = extract_records_from_messages(
             session_id=self._session_id,
             messages=messages,
@@ -284,30 +379,62 @@ class ContinuityProvider(MemoryProvider):
         for record in records:
             self._upsert_record(record)
         self._update_project_capsule()
-        self._store.mark_session_observations_consolidated(self._session_id)
-
-    def on_pre_compress(self, messages: list[dict[str, Any]]) -> str:
-        """No-op until pre-compression extraction exists."""
-        _ = messages
+        # Side effects are the checkpoint; do not alter the compression prompt.
         return ""
 
-    def on_memory_write(self, action: str, target: str, content: str) -> None:
-        """Mirror high-signal built-in Hermes memory writes into continuity records."""
+    def on_memory_write(
+        self,
+        action: str,
+        target: str,
+        content: str,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """Mirror built-in memory writes, including authoritative replacements."""
         if not self._store:
             return
+        metadata = metadata or {}
         normalized_action = action.strip().lower()
         normalized_target = target.strip().lower()
+        scope_project = self._project_display_name() if normalized_target == "memory" else None
+        scope_user = self._scope_user or None
+        scope_repo = (
+            self._project.repo_remote if normalized_target == "memory" and self._project else None
+        )
+        scope_profile = self._scope_profile or None
+
+        def delete_mirror(content_to_delete: str) -> None:
+            ids = {
+                mirrored_memory_record_id(normalized_target, content_to_delete),
+                mirrored_memory_record_id(
+                    normalized_target,
+                    content_to_delete,
+                    scope_project=scope_project,
+                    scope_user=scope_user,
+                    scope_repo=scope_repo,
+                    scope_profile=scope_profile,
+                ),
+            }
+            for record_id in ids:
+                self._store.delete_record(record_id)
+                if self._vector_backend:
+                    self._vector_backend.delete(record_id)
+
+        previous_content = metadata.get("previous_content") or metadata.get("old_text")
         if normalized_action == "remove":
-            record_id = mirrored_memory_record_id(normalized_target, content)
-            self._store.delete_record(record_id)
-            if self._vector_backend:
-                self._vector_backend.delete(record_id)
+            delete_mirror(str(previous_content or content))
             return
+        if normalized_action == "patch":
+            normalized_action = "replace"
+        if normalized_action == "replace" and previous_content:
+            delete_mirror(str(previous_content))
         record = build_mirrored_memory_record(
             action=normalized_action,
             target=normalized_target,
             content=content,
-            scope_project=self._project_display_name(),
+            scope_project=scope_project,
+            scope_user=scope_user,
+            scope_repo=scope_repo,
+            scope_profile=scope_profile,
         )
         if record is None:
             return
@@ -329,6 +456,9 @@ class ContinuityProvider(MemoryProvider):
 
     def handle_tool_call(self, tool_name: str, args: dict[str, Any], **kwargs: object) -> str:
         _ = kwargs
+        scope_project = args.get("scope_project")
+        explicit_scope = scope_project if isinstance(scope_project, str) and scope_project else None
+        scope_predicate = self._tool_scope_predicate(explicit_scope)
         if tool_name == "continuity_status":
             return json.dumps(self._status_payload(), ensure_ascii=False)
         if (
@@ -378,6 +508,8 @@ class ContinuityProvider(MemoryProvider):
                     association_max_hops=self._config.association_graph.max_hops,
                     gate_config=self._config.retrieval_gates,
                     semantic_config=self._config.semantic_candidates,
+                    scope_predicate=scope_predicate,
+                    project_scope_boost=self._config.project_scope_boost,
                 ),
                 ensure_ascii=False,
             )
@@ -403,6 +535,8 @@ class ContinuityProvider(MemoryProvider):
                     association_max_hops=self._config.association_graph.max_hops,
                     gate_config=self._config.retrieval_gates,
                     semantic_config=self._config.semantic_candidates,
+                    scope_predicate=scope_predicate,
+                    project_scope_boost=self._config.project_scope_boost,
                 ),
                 ensure_ascii=False,
             )
@@ -416,6 +550,7 @@ class ContinuityProvider(MemoryProvider):
                         self._config.association_graph.edge_creation_threshold
                     ),
                     out_degree_cap=self._config.association_graph.out_degree_cap,
+                    candidate_limit=self._config.association_graph.candidate_limit,
                 ),
                 ensure_ascii=False,
             )
@@ -427,6 +562,7 @@ class ContinuityProvider(MemoryProvider):
                     vector_backend=self._vector_backend,
                     backend_name=self._config.vector_backend,
                     model=self._config.embedding_model,
+                    batch_size=self._config.embedding_batch_size,
                 ),
                 ensure_ascii=False,
             )
@@ -437,19 +573,25 @@ class ContinuityProvider(MemoryProvider):
                     args,
                     config=self._config.dream,
                     stale_after_days=self._config.stale_after_days,
+                    vector_model=getattr(self._vector_backend, "model", None),
                 ),
                 ensure_ascii=False,
             )
         if tool_name == "continuity_quality_report" and self._store is not None:
             return json.dumps(handle_quality_report(self._store, args), ensure_ascii=False)
         if tool_name == "continuity_get" and self._store is not None:
-            return json.dumps(handle_get(self._store, args), ensure_ascii=False)
+            return json.dumps(
+                handle_get(self._store, args, scope_predicate=scope_predicate), ensure_ascii=False
+            )
         if tool_name == "continuity_recent_retrievals" and self._store is not None:
             return json.dumps(handle_recent_retrievals(self._store, args), ensure_ascii=False)
         if tool_name == "continuity_hydrate" and self._store is not None:
-            return json.dumps(handle_hydrate(self._store, args), ensure_ascii=False)
+            return json.dumps(
+                handle_hydrate(self._store, args, scope_predicate=scope_predicate),
+                ensure_ascii=False,
+            )
         if tool_name == "continuity_add" and self._store is not None:
-            payload = handle_add(self._store, args)
+            payload = handle_add(self._store, args, upsert_record=self._upsert_record)
             record = (
                 self._store.get_record(str(payload.get("record", {}).get("id", "")))
                 if payload.get("success")
@@ -460,15 +602,18 @@ class ContinuityProvider(MemoryProvider):
             return json.dumps(payload, ensure_ascii=False)
         if tool_name == "continuity_delete" and self._store is not None:
             record_id = str(args.get("id") or "").strip()
-            payload = handle_delete(self._store, args)
+            payload = handle_delete(self._store, args, scope_predicate=scope_predicate)
             if record_id and self._vector_backend:
                 self._vector_backend.delete(record_id)
             return json.dumps(payload, ensure_ascii=False)
         if tool_name == "continuity_archive" and self._store is not None:
-            return json.dumps(handle_archive(self._store, args), ensure_ascii=False)
+            return json.dumps(
+                handle_archive(self._store, args, scope_predicate=scope_predicate),
+                ensure_ascii=False,
+            )
         if tool_name == "continuity_restore" and self._store is not None:
             record_id = str(args.get("id") or "").strip()
-            payload = handle_restore(self._store, args)
+            payload = handle_restore(self._store, args, scope_predicate=scope_predicate)
             record = self._store.get_record(record_id) if payload.get("success") else None
             if record and self._vector_backend:
                 self._vector_backend.upsert(record.id, record.embedding_text or "")
@@ -490,7 +635,14 @@ class ContinuityProvider(MemoryProvider):
         )
 
     def shutdown(self) -> None:
-        """Phase 1 has no resources to release."""
+        """Release cached models and pending prefetch state."""
+
+        with self._prefetch_lock:
+            self._prefetch_cache.clear()
+        for backend in (self._vector_backend, self._reranker_backend):
+            if backend is not None and hasattr(backend, "_model"):
+                backend._model = None
+        self._initialized = False
 
     def _status_payload(self) -> dict[str, object]:
         return {
@@ -502,6 +654,7 @@ class ContinuityProvider(MemoryProvider):
             "data_dir": str(self._data_dir) if self._data_dir else None,
             "platform": self._platform,
             "agent_context": self._agent_context,
+            "config_error": self._config_error,
             "record_count": self._store.count_records() if self._store else 0,
             "db_path": str(self._store.db_path) if self._store else None,
             "current_project": self._project.project_id if self._project else None,
@@ -512,6 +665,7 @@ class ContinuityProvider(MemoryProvider):
             "vector_backend": self._config.vector_backend,
             "vector_model": self._config.embedding_model,
             "vector_available": bool(self._vector_backend and self._vector_backend.is_available()),
+            "vector_error": getattr(self._vector_backend, "last_error", None),
             "vector_count": self._store.count_vectors() if self._store else 0,
             "records_missing_vectors": self._records_missing_vectors(),
             "reranker_enabled": self._config.reranker_enabled,
@@ -520,6 +674,7 @@ class ContinuityProvider(MemoryProvider):
             "reranker_available": bool(
                 self._reranker_backend and self._reranker_backend.is_available()
             ),
+            "reranker_error": getattr(self._reranker_backend, "last_error", None),
             "reranker_min_score": self._config.reranker_min_score,
             "reranker_weight": self._config.reranker_weight,
             "reranker_top_k": self._config.reranker_top_k,
@@ -567,6 +722,45 @@ class ContinuityProvider(MemoryProvider):
     def _project_display_name(self) -> str | None:
         return self._project.display_name if self._project else None
 
+    def _tool_scope_predicate(self, scope_project: str | None = None):
+        """Apply tool scope when Hermes identity or an explicit scope is present."""
+        if scope_project is None and not (self._scope_user or self._scope_profile):
+            return None
+        return self._scope_predicate(scope_project)
+
+    def _scope_predicate(self, scope_project: str | None = None):
+        """Build a consistent project/user/profile/session visibility predicate."""
+
+        def allowed(record: ContextRecord) -> bool:
+            if self._scope_user and record.scope_user and record.scope_user != self._scope_user:
+                return False
+            if (
+                self._scope_profile
+                and record.scope_profile
+                and record.scope_profile != self._scope_profile
+            ):
+                return False
+            if self._config.session_strategy != "global":
+                if scope_project:
+                    if record.scope_project and record.scope_project not in {
+                        scope_project,
+                        "root",
+                        ".",
+                        "",
+                    }:
+                        return False
+                elif not record_matches_project_context(record, self._project):
+                    return False
+            if self._config.session_strategy == "per-session":
+                session_ids = {
+                    source.id for source in record.sources if source.type == "session" and source.id
+                }
+                if session_ids and self._session_id not in session_ids:
+                    return False
+            return True
+
+        return allowed
+
     def _maybe_run_scheduled_dream(
         self, *, now: datetime | None = None
     ) -> dict[str, object] | None:
@@ -587,13 +781,16 @@ class ContinuityProvider(MemoryProvider):
             stale_after_days=self._config.stale_after_days,
             limit=self._config.dream.max_archives_per_run,
             now=current_time,
+            vector_model=getattr(self._vector_backend, "model", None),
         )
 
     def _records_missing_vectors(self) -> int:
         if not self._store or not self._vector_backend:
             return 0
-        active_count = sum(1 for record in self._store.list_records() if record.status == "active")
-        return max(0, active_count - self._store.count_vectors())
+        active_count = len(self._store.list_active_records())
+        model = getattr(self._vector_backend, "model", None)
+        indexed_count = self._store.count_vectors(model=model, active_only=True)
+        return max(0, active_count - indexed_count)
 
     def _update_project_capsule(self) -> None:
         if not self._store or not self._project:

@@ -5,6 +5,30 @@ All notable changes to Hermes Continuity Memory are documented here.
 This project uses pre-1.0 semantic versioning. Minor versions may change plugin
 behavior while the provider API is still stabilizing.
 
+## 0.3.0 — 2026-12-23
+
+### Fixed
+
+- Session/project lifecycle now honors explicit `cwd`, session switches, stored
+  observation fallback, pre-compression checkpoints, and all-session recall.
+- Pinned records, retrieval, graph neighbors, and identity-aware tool access use
+  consistent project/user/profile scope predicates. Mirror IDs include stable
+  scope and replacement/removal handles previous content.
+- Ingestion preserves distinct facts and preambles, avoids repeated-heading and
+  multi-root ID collisions, scans/redacts metadata, and prevents LLM provenance
+  overrides.
+- Semantic offers preserve direct hits and no longer seed graph noise; wrong-scope
+  capsules, joined/split identifiers, dynamic expansion anchors, and reranker
+  logit normalization are corrected.
+- Neural indexing batches active records, filters archived vectors, and contains
+  model/reranker failures. Vector inventory counts active records for the current
+  model.
+- Association updates remove obsolete edges; quality backfills preserve content
+  freshness; access timestamps update independently. Dream report scheduling and
+  safe/aggressive archive modes are now distinct.
+- Packaging, optional dependency policy, native-config smoke testing, clean-
+  checkout scripts, and provider entry-point metadata are aligned at `0.3.0`.
+
 ## 0.2.0 — 2026-11-05
 
 ### Changed

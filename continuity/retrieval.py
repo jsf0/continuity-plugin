@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from itertools import pairwise
 
 from .config import RetrievalGateConfig, SemanticCandidatesConfig
 from .context_labels import (
@@ -342,8 +344,12 @@ class ContinuityRetriever:
         association_max_hops: int = 2,
         gate_config: RetrievalGateConfig | None = None,
         semantic_config: SemanticCandidatesConfig | None = None,
+        scope_predicate: Callable[[ContextRecord], bool] | None = None,
+        project_scope_boost: float = 1.0,
     ) -> None:
         self.store = store
+        self.scope_predicate = scope_predicate
+        self.project_scope_boost = max(0.0, project_scope_boost)
         self.vector_backend = vector_backend
         self.reranker_backend = reranker_backend
         self.reranker_min_score = max(0.0, min(1.0, reranker_min_score))
@@ -359,6 +365,9 @@ class ContinuityRetriever:
         self.association_max_hops = max(1, association_max_hops)
         self.gate_config = gate_config or RetrievalGateConfig()
         self.semantic_config = semantic_config or SemanticCandidatesConfig()
+
+    def _allowed_record(self, record: ContextRecord) -> bool:
+        return self.scope_predicate is None or self.scope_predicate(record)
 
     def search(
         self,
@@ -390,7 +399,9 @@ class ContinuityRetriever:
             )
             for candidate in debug["selected"]
         ]
-        return hits[:limit]
+        selected = hits[:limit]
+        self.store.touch_record_access([hit.record.id for hit in selected])
+        return selected
 
     def debug_search(
         self,
@@ -461,18 +472,30 @@ class ContinuityRetriever:
             for hit in self.store.fts_search(fts_query, limit=max(limit * 6, 30)):
                 if not include_stale and _is_inactive_or_expired(hit.record):
                     continue
+                if not self._allowed_record(hit.record):
+                    continue
                 candidate = candidates.setdefault(hit.record.id, CandidateScore(hit.record))
                 candidate.fts_score += _fts_rank_score(hit.rank) * FTS_WEIGHT
                 if "fts" not in candidate.reasons:
                     candidate.reasons.append("fts")
 
         if self.vector_backend and self.vector_backend.is_available():
-            for vector_hit in self.vector_backend.search(query, limit=max(limit * 6, 30)):
+            try:
+                vector_hits = self.vector_backend.search(
+                    query, limit=max(limit * 6, 30), include_stale=include_stale
+                )
+            except TypeError as exc:
+                if "include_stale" not in str(exc):
+                    raise
+                vector_hits = self.vector_backend.search(query, limit=max(limit * 6, 30))
+            for vector_hit in vector_hits:
                 record = self.store.get_record(vector_hit.record_id)
                 if record is None:
                     self.vector_backend.delete(vector_hit.record_id)
                     continue
                 if not include_stale and _is_inactive_or_expired(record):
+                    continue
+                if not self._allowed_record(record):
                     continue
                 vector_score = max(0.0, vector_hit.score)
                 if vector_score < self.gate_config.min_vector_relevance:
@@ -483,6 +506,8 @@ class ContinuityRetriever:
 
         for record in self.store.list_records():
             if not include_stale and _is_inactive_or_expired(record):
+                continue
+            if not self._allowed_record(record):
                 continue
             candidate = candidates.setdefault(record.id, CandidateScore(record))
             _apply_metadata_score(candidate, expanded_tokens, metadata_stats)
@@ -522,12 +547,16 @@ class ContinuityRetriever:
                 for hit in self.store.fts_search(fts_query, limit=max(limit * 6, 30)):
                     if not include_stale and _is_inactive_or_expired(hit.record):
                         continue
+                    if not self._allowed_record(hit.record):
+                        continue
                     candidate = candidates.setdefault(hit.record.id, CandidateScore(hit.record))
                     candidate.fts_score += _fts_rank_score(hit.rank) * FTS_WEIGHT
                     if "fts" not in candidate.reasons:
                         candidate.reasons.append("fts")
             for record in self.store.list_records():
                 if not include_stale and _is_inactive_or_expired(record):
+                    continue
+                if not self._allowed_record(record):
                     continue
                 candidate = candidates.setdefault(record.id, CandidateScore(record))
                 before = candidate.base_relevance
@@ -576,7 +605,12 @@ class ContinuityRetriever:
                 candidate.rejected_reason = "weak_vector_only_without_anchor"
                 rejected.append(candidate)
                 continue
-            _apply_scope_score(candidate, expanded_tokens, effective_scope)
+            _apply_scope_score(
+                candidate,
+                expanded_tokens,
+                effective_scope,
+                scope_boost=self.project_scope_boost,
+            )
             _apply_boosts_and_penalties(candidate, personal_query=personal_query)
             if (
                 self.gate_config.memory_meta
@@ -695,21 +729,29 @@ class ContinuityRetriever:
         selected = _suppress_duplicate_families(selected)
         rejected.sort(key=lambda candidate: (-candidate.total, candidate.record.id))
         if limit and self.semantic_config.enabled:
-            # Guarantee the tier its slots: anchored records yield the last
-            # n_sem slots of the limit so vector-only offers are never
-            # squeezed out by higher-scoring anchored candidates.
             semantic = [
                 candidate
                 for candidate in selected
                 if candidate.retrieval_role == "semantic_candidate"
             ][: self.semantic_config.max_records]
             if semantic:
-                n_sem = min(len(semantic), max(1, limit - 1))
-                keep = {candidate.record.id for candidate in semantic[:n_sem]}
-                others = [candidate for candidate in selected if candidate.record.id not in keep][
-                    : max(0, limit - n_sem)
+                non_semantic = [
+                    candidate
+                    for candidate in selected
+                    if candidate.retrieval_role != "semantic_candidate"
                 ]
-                selected = others + semantic[:n_sem]
+                if limit == 1 and non_semantic:
+                    # Never let a low-confidence offer displace the only direct answer.
+                    selected = non_semantic + semantic
+                else:
+                    n_sem = min(
+                        len(semantic),
+                        max(0, limit - 1) if non_semantic else limit,
+                    )
+                    if n_sem:
+                        selected = non_semantic[: max(0, limit - n_sem)] + semantic[:n_sem]
+                    elif non_semantic:
+                        selected = non_semantic + semantic
         return {
             "query": query,
             "query_context": context_to_mapping(effective_query_context),
@@ -743,12 +785,15 @@ class ContinuityRetriever:
             for candidate in selected[: self.reranker_top_k]
             if candidate.retrieval_role != "semantic_candidate"
         ]
-        scores = {
-            hit.record_id: hit.score
-            for hit in self.reranker_backend.rerank(
+        try:
+            reranked = self.reranker_backend.rerank(
                 query, [candidate.record for candidate in rerank_pool]
             )
-        }
+        except Exception as exc:
+            if hasattr(self.reranker_backend, "last_error"):
+                self.reranker_backend.last_error = str(exc)
+            return
+        scores = {hit.record_id: hit.score for hit in reranked}
         for candidate in list(rerank_pool):
             if candidate.record.id not in scores:
                 continue
@@ -803,8 +848,13 @@ class ContinuityRetriever:
         frontier: list[tuple[str, float, int, str]] = []
 
         for candidate in selected:
-            if candidate.retrieval_role != "semantic_candidate":
-                candidate.retrieval_role = "direct_seed"
+            if candidate.retrieval_role == "semantic_candidate":
+                # Offers are visible to the model but are not evidence for graph expansion.
+                trace["direct_seeds"].append(
+                    {"record_id": candidate.record.id, "activation": 0.0, "seeded": False}
+                )
+                continue
+            candidate.retrieval_role = "direct_seed"
             activation = _candidate_activation(candidate)
             candidate.activation = max(candidate.activation, activation)
             frontier.append((candidate.record.id, activation, 0, candidate.record.id))
@@ -903,6 +953,11 @@ class ContinuityRetriever:
                             "record_id": neighbor_id,
                             "reason": "inactive_or_expired",
                         }
+                    )
+                    continue
+                if not self._allowed_record(record):
+                    trace["cut_neighbors"].append(
+                        {**edge_event, "record_id": neighbor_id, "reason": "scope_excluded"}
                     )
                     continue
                 neighbor_allowed, cut_reason = _association_neighbor_allowed(
@@ -1675,10 +1730,30 @@ def _record_identifier_tokens(record: ContextRecord) -> set[str]:
         if normalized:
             tokens.add(normalized)
         tokens.update(_query_tokens(value))
+        tokens.update(_query_tokens(" ".join(_identifier_variants(value))))
     for source in record.sources:
         if source.uri:
             tokens.update(_query_tokens(source.uri))
+            tokens.update(_query_tokens(" ".join(_identifier_variants(source.uri))))
     return tokens
+
+
+def _identifier_variants(text: str) -> set[str]:
+    """Generate joined and split forms for punctuation-containing identifiers."""
+
+    variants: set[str] = set()
+    for raw in re.findall(r"[\w:-]+", text):
+        for separator in ("-", "_", ":"):
+            if separator not in raw:
+                continue
+            parts = [part for part in raw.split(separator) if part]
+            if len(parts) > 1:
+                variants.add(" ".join(parts))
+                variants.add("".join(parts))
+    words = re.findall(r"[A-Za-z0-9]+", text)
+    for left, right in pairwise(words):
+        variants.add(left + right)
+    return variants
 
 
 def _candidate_has_lexical_anchor(candidate: CandidateScore) -> bool:
@@ -1734,6 +1809,8 @@ def _apply_scope_score(
     candidate: CandidateScore,
     tokens: set[str],
     scope_project: str | None,
+    *,
+    scope_boost: float = 1.0,
 ) -> None:
     record = candidate.record
     if not scope_project or not record.scope_project:
@@ -1741,20 +1818,16 @@ def _apply_scope_score(
     if record.scope_project in GENERIC_PROJECT_SCOPES:
         return
     if record.scope_project != scope_project:
-        if _scope_bonus_allowed(record, tokens):
-            if record.kind == "active_project_state":
-                candidate.scope_score += CAPSULE_SCOPE_BONUS
-                candidate.reasons.append("project_capsule")
-            return
+        # A capsule from another project is not evidence for the current one.
         candidate.scope_score -= SCOPE_BONUS
         candidate.reasons.append("scope_mismatch")
         return
     if not _scope_bonus_allowed(record, tokens):
         return
-    candidate.scope_score += SCOPE_BONUS
+    candidate.scope_score += SCOPE_BONUS * scope_boost
     candidate.reasons.append("scope")
     if record.kind == "active_project_state":
-        candidate.scope_score += CAPSULE_SCOPE_BONUS
+        candidate.scope_score += CAPSULE_SCOPE_BONUS * scope_boost
         candidate.reasons.append("project_capsule")
 
 
@@ -1810,7 +1883,10 @@ def _memory_meta_record_allowed(
 
 def _record_text_tokens(record: ContextRecord) -> set[str]:
     title = "" if _is_boilerplate_mirror_title(record) else record.title
-    return _query_tokens(f"{title} {record.summary} {record.details or ''}")
+    text = f"{title} {record.summary} {record.details or ''}"
+    tokens = _query_tokens(text)
+    tokens.update(_query_tokens(" ".join(_identifier_variants(text))))
+    return tokens
 
 
 def _is_boilerplate_mirror_title(record: ContextRecord) -> bool:

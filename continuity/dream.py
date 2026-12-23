@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .config import DreamConfig
 from .quality_backfill import build_quality_backfill_report
-from .staleness import find_stale_candidates
+from .staleness import StaleCandidate, find_stale_candidates
 from .store import ContinuityStore
 
 REPORT_MODE = "report"
@@ -45,6 +45,7 @@ def run_dream_cycle(
     stale_after_days: int = 180,
     limit: int | None = None,
     now: datetime | None = None,
+    vector_model: str | None = None,
 ) -> dict[str, object]:
     """Run one dream maintenance cycle and persist a compact report.
 
@@ -60,14 +61,20 @@ def run_dream_cycle(
         store.list_records(), stale_after_days=stale_after_days, limit=effective_limit
     )
     archived_ids: list[str] = []
-    if effective_mode in {ARCHIVE_SAFE_MODE, ARCHIVE_ALL_MODE}:
-        for candidate in candidates:
-            if store.archive_record(
-                candidate.record_id,
-                reason=f"dream: {candidate.reason}",
-                superseded_by=candidate.superseded_by,
-            ):
-                archived_ids.append(candidate.record_id)
+    archive_candidates = (
+        candidates
+        if effective_mode == ARCHIVE_ALL_MODE
+        else [candidate for candidate in candidates if _archive_safe_candidate(candidate)]
+        if effective_mode == ARCHIVE_SAFE_MODE
+        else []
+    )
+    for candidate in archive_candidates:
+        if store.archive_record(
+            candidate.record_id,
+            reason=f"dream: {candidate.reason}",
+            superseded_by=candidate.superseded_by,
+        ):
+            archived_ids.append(candidate.record_id)
     after_counts = _status_counts(store)
     quality_report = build_quality_backfill_report(store, limit=effective_limit)
     report: dict[str, object] = {
@@ -84,16 +91,23 @@ def run_dream_cycle(
             "drift_records": quality_report.drift_count,
             "top_warnings": quality_report.top_warnings,
         },
-        "vector_index": _vector_index_summary(store),
+        "vector_index": _vector_index_summary(store, model=vector_model),
         "association_graph": _association_graph_summary(store),
         "archived_ids": archived_ids,
         "deleted_ids": [],
         "notes": _notes(effective_mode, candidates, archived_ids),
     }
     store.set_state("dream:last_report", json.dumps(report, ensure_ascii=False, sort_keys=True))
-    if effective_mode != REPORT_MODE:
-        store.set_state("dream:last_run_at", started_at)
+    # Every completed attempt advances the schedule, including report-only runs.
+    store.set_state("dream:last_run_at", started_at)
+    store.set_state("dream:last_attempt_at", started_at)
     return report
+
+
+def _archive_safe_candidate(candidate: StaleCandidate) -> bool:
+    """Allow only explicit expiry or supersession evidence in safe mode."""
+
+    return candidate.reason == "expires_at is in the past" or candidate.superseded_by is not None
 
 
 def _normalize_mode(value: str) -> str:
@@ -108,13 +122,21 @@ def _status_counts(store: ContinuityStore) -> dict[str, int]:
     return counts
 
 
-def _vector_index_summary(store: ContinuityStore) -> dict[str, int]:
-    record_count = len(store.list_records())
-    with store.connect() as conn:
-        row = conn.execute(
-            "SELECT COUNT(DISTINCT record_id) AS count FROM context_record_vectors"
-        ).fetchone()
-    indexed_count = int(row["count"] if row else 0)
+def _vector_index_summary(store: ContinuityStore, *, model: str | None = None) -> dict[str, int]:
+    record_count = len(store.list_active_records())
+    if model is not None:
+        indexed_count = store.count_vectors(model=model, active_only=True)
+    else:
+        with store.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT COUNT(DISTINCT v.record_id) AS count
+                FROM context_record_vectors v
+                JOIN context_records r ON r.id = v.record_id
+                WHERE r.status = 'active'
+                """
+            ).fetchone()
+        indexed_count = int(row["count"] if row else 0)
     return {
         "record_count": record_count,
         "indexed_count": indexed_count,

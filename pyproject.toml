@@ -1,6 +1,6 @@
 [project]
 name = "hermes-continuity-memory"
-version = "0.1.5"
+version = "0.3.0"
 description = "Local-first structured continuity memory provider for Hermes Agent"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -22,13 +22,16 @@ dependencies = []
 continuity-ingest = "continuity.ingest.cli:main"
 continuity-ingest-llama-cpp = "continuity.ingest.scripts.llama_cpp_extract:main"
 
+[project.entry-points."hermes_agent.memory_providers"]
+continuity = "continuity:register"
+
 [project.optional-dependencies]
 embeddings = [
-    "sentence-transformers>=2.7",
+    "sentence-transformers>=3.0,<6",
     "torch>=2.2",
 ]
 all = [
-    "sentence-transformers>=2.7",
+    "sentence-transformers>=3.0,<6",
     "torch>=2.2",
 ]
 

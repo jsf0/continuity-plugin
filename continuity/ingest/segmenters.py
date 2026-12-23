@@ -32,6 +32,10 @@ class HeadingSectionSegmenter:
             return [_whole_document_segment(parsed, document)] if parsed.blocks else []
 
         segments: list[SourceSegment] = []
+        used_ids: set[str] = set()
+        preamble = _preamble_segment(document, parsed.blocks[: heading_indexes[0]], used_ids)
+        if preamble is not None:
+            segments.append(preamble)
         heading_stack: list[ParsedBlock] = []
         for position, block_index in enumerate(heading_indexes):
             heading = parsed.blocks[block_index]
@@ -52,7 +56,9 @@ class HeadingSectionSegmenter:
             )
             segments.append(
                 SourceSegment(
-                    segment_id=f"{document.source_id}#{_slugify(heading.text)}",
+                    segment_id=_unique_segment_id(
+                        document, heading.text, segment_text, location, used_ids
+                    ),
                     source_id=document.source_id,
                     kind="section",
                     title=heading.text,
@@ -83,6 +89,12 @@ class ManPageSectionSegmenter:
         manpage_name = _manpage_name(document)
         document_references = _manpage_outbound_references(parsed.blocks)
         segments: list[SourceSegment] = []
+        used_ids: set[str] = set()
+        preamble_blocks = parsed.blocks[: heading_indexes[0]]
+        if not _is_manpage_header_only(preamble_blocks):
+            preamble = _preamble_segment(document, preamble_blocks, used_ids)
+            if preamble is not None:
+                segments.append(preamble)
         for position, block_index in enumerate(heading_indexes):
             heading = parsed.blocks[block_index]
             next_heading_index = (
@@ -98,7 +110,9 @@ class ManPageSectionSegmenter:
                 continue
             segments.append(
                 SourceSegment(
-                    segment_id=f"{document.source_id}#{_slugify(section_name)}",
+                    segment_id=_unique_segment_id(
+                        document, section_name, segment_text, location, used_ids
+                    ),
                     source_id=document.source_id,
                     kind="manpage_section",
                     title=section_name,
@@ -163,6 +177,63 @@ class FixedWindowSegmenter:
                 )
             )
         return segments
+
+
+def _preamble_segment(
+    document: SourceDocument, blocks: list[ParsedBlock], used_ids: set[str]
+) -> SourceSegment | None:
+    content_blocks = [block for block in blocks if block.kind != "blank" and block.text]
+    if not content_blocks:
+        return None
+    text = _blocks_to_text(content_blocks)
+    location = _combined_location(content_blocks, document)
+    return SourceSegment(
+        segment_id=_unique_segment_id(document, "preamble", text, location, used_ids),
+        source_id=document.source_id,
+        kind="preamble",
+        title=document.title or "Preamble",
+        text=text,
+        location=location,
+        metadata=_with_document_context({"content_hash": stable_hash(text)}, document),
+        scope_project=document.scope_project,
+        scope_repo=document.scope_repo,
+        scope_user=document.scope_user,
+        scope_profile=document.scope_profile,
+    )
+
+
+def _unique_segment_id(
+    document: SourceDocument,
+    title: str,
+    text: str,
+    location: SourceLocation | None,
+    used_ids: set[str],
+) -> str:
+    base = f"{document.source_id}#{_slugify(title)}"
+    candidate = base
+    if (
+        candidate in used_ids
+        and location is not None
+        and location.line_start is not None
+        and location.line_end is not None
+    ):
+        candidate = f"{base}-lines-{location.line_start}-{location.line_end}"
+    if candidate in used_ids:
+        digest = stable_hash(text)[:12]
+        candidate = f"{base}-{digest}"
+        serial = 2
+        while candidate in used_ids:
+            candidate = f"{base}-{digest}-{serial}"
+            serial += 1
+    used_ids.add(candidate)
+    return candidate
+
+
+def _is_manpage_header_only(blocks: list[ParsedBlock]) -> bool:
+    content = [block for block in blocks if block.kind != "blank" and block.text]
+    if len(content) != 1:
+        return False
+    return bool(re.match(r"^\s*[A-Z][A-Z0-9.-]*\(\d+[A-Za-z]?\)\b", content[0].text))
 
 
 def _whole_document_segment(parsed: ParsedDocument, document: SourceDocument) -> SourceSegment:

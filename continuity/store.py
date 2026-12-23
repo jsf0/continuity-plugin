@@ -510,6 +510,11 @@ class ContinuityStore:
                 threshold=edge_creation_threshold,
                 out_degree_cap=out_degree_cap,
             )
+            self._reconcile_association_edges(
+                record,
+                threshold=edge_creation_threshold,
+                out_degree_cap=out_degree_cap,
+            )
 
     def get_record(self, record_id: str) -> ContextRecord | None:
         with self.connect() as conn:
@@ -529,6 +534,30 @@ class ContinuityStore:
                 "SELECT * FROM context_records WHERE status = 'active' ORDER BY id"
             ).fetchall()
         return [_record_from_row(row) for row in rows]
+
+    def touch_record_access(self, record_ids: list[str], *, confirmed: bool = False) -> None:
+        """Record real use without changing the content-update timestamp."""
+
+        unique_ids = sorted({record_id for record_id in record_ids if record_id})
+        if not unique_ids:
+            return
+        now = utc_now()
+        with self.connect() as conn:
+            for record_id in unique_ids:
+                if confirmed:
+                    conn.execute(
+                        """
+                        UPDATE context_records
+                        SET last_accessed_at = ?, last_confirmed_at = ?
+                        WHERE id = ?
+                        """,
+                        (now, now, record_id),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE context_records SET last_accessed_at = ? WHERE id = ?",
+                        (now, record_id),
+                    )
 
     def find_association_candidates(
         self, record: ContextRecord, *, limit: int = 250
@@ -905,6 +934,59 @@ class ContinuityStore:
                     out_degree_cap=out_degree_cap,
                 )
 
+    def _reconcile_association_edges(
+        self,
+        record: ContextRecord,
+        *,
+        threshold: float,
+        out_degree_cap: int,
+    ) -> None:
+        """Remove or weaken incident edges that no longer have evidence."""
+
+        from .vocabulary import CorpusTermStats
+
+        stats = CorpusTermStats.from_records(self.list_records())
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT memory_id_a, memory_id_b, strength
+                FROM context_record_association_edges
+                WHERE memory_id_a = ? OR memory_id_b = ?
+                """,
+                (record.id, record.id),
+            ).fetchall()
+            for row in rows:
+                left = str(row["memory_id_a"])
+                right = str(row["memory_id_b"])
+                other_id = right if left == record.id else left
+                other = self.get_record(other_id)
+                delete = other is None or record.status != "active" or other.status != "active"
+                if not delete and other is not None:
+                    strength, edge_type = association_strength(record, other, stats=stats)
+                    allowed = edge_type == "source_reference" or (
+                        _record_allows_association_edges(record)
+                        and _record_allows_association_edges(other)
+                    )
+                    delete = not allowed or strength < threshold
+                    if not delete and strength < float(row["strength"]):
+                        conn.execute(
+                            """
+                            UPDATE context_record_association_edges
+                            SET strength = ?, edge_type = ?
+                            WHERE memory_id_a = ? AND memory_id_b = ?
+                            """,
+                            (strength, edge_type, left, right),
+                        )
+                if delete:
+                    conn.execute(
+                        """
+                        DELETE FROM context_record_association_edges
+                        WHERE memory_id_a = ? AND memory_id_b = ?
+                        """,
+                        (left, right),
+                    )
+        self._enforce_association_out_degree(record.id, out_degree_cap)
+
     def _enforce_association_out_degree(self, record_id: str, out_degree_cap: int) -> None:
         cap = max(1, int(out_degree_cap))
         with self.connect() as conn:
@@ -1006,22 +1088,52 @@ class ContinuityStore:
                     (record_id, model),
                 )
 
-    def list_vectors(self, *, model: str) -> list[dict[str, object]]:
+    def list_vectors(self, *, model: str, active_only: bool = False) -> list[dict[str, object]]:
         with self.connect() as conn:
-            rows = conn.execute(
-                """
-                SELECT record_id, model, dimensions, vector_json, updated_at
-                FROM context_record_vectors
-                WHERE model = ?
-                ORDER BY record_id
-                """,
-                (model,),
-            ).fetchall()
+            if active_only:
+                rows = conn.execute(
+                    """
+                    SELECT v.record_id, v.model, v.dimensions, v.vector_json, v.updated_at
+                    FROM context_record_vectors v
+                    JOIN context_records r ON r.id = v.record_id
+                    WHERE v.model = ? AND r.status = 'active'
+                    ORDER BY v.record_id
+                    """,
+                    (model,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT record_id, model, dimensions, vector_json, updated_at
+                    FROM context_record_vectors
+                    WHERE model = ?
+                    ORDER BY record_id
+                    """,
+                    (model,),
+                ).fetchall()
         return [dict(row) for row in rows]
 
-    def count_vectors(self, *, model: str | None = None) -> int:
+    def count_vectors(self, *, model: str | None = None, active_only: bool = False) -> int:
         with self.connect() as conn:
-            if model is None:
+            if active_only:
+                if model is None:
+                    row = conn.execute(
+                        """
+                        SELECT COUNT(*) AS count FROM context_record_vectors v
+                        JOIN context_records r ON r.id = v.record_id
+                        WHERE r.status = 'active'
+                        """
+                    ).fetchone()
+                else:
+                    row = conn.execute(
+                        """
+                        SELECT COUNT(*) AS count FROM context_record_vectors v
+                        JOIN context_records r ON r.id = v.record_id
+                        WHERE r.status = 'active' AND v.model = ?
+                        """,
+                        (model,),
+                    ).fetchone()
+            elif model is None:
                 row = conn.execute(
                     "SELECT COUNT(*) AS count FROM context_record_vectors"
                 ).fetchone()

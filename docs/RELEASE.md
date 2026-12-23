@@ -46,9 +46,16 @@ continuity/retrieval.py
 continuity/store.py
 ```
 
+Also verify wheel metadata reports the intended version and contains:
+
+```text
+[hermes_agent.memory_providers]
+continuity = continuity:register
+```
+
 ## 5. Run isolated install smoke
 
-The repository smoke test creates a temporary `HERMES_HOME`, installs the plugin, initializes it, exercises add/search/prefetch/delete, verifies memory mirroring and skill links, and checks wheel metadata when `uv` is available:
+The repository smoke test creates a temporary `HERMES_HOME`, installs the plugin through the real Hermes loader, initializes it using native `memory.continuity` configuration, exercises add/search/prefetch/delete, verifies memory mirroring and skill links, and checks wheel metadata when `uv` is available. Set `HERMES_AGENT_HOME` to a real Hermes checkout when it is not in the default `$HOME/.hermes/hermes-agent` location.
 
 ```bash
 ./scripts/smoke-test.sh
@@ -91,6 +98,7 @@ Update version in:
 
 ```text
 pyproject.toml
+plugin.yaml
 continuity/plugin.yaml
 CHANGELOG.md
 ```

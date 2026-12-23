@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from difflib import SequenceMatcher
 
 from continuity.ingest.models import CandidateRecord, Rejection, SourceRef
 
@@ -17,17 +18,28 @@ class DedupeResult:
 
 
 class BasicDeduper:
-    """Merge obvious duplicate candidates using deterministic keys."""
+    """Merge duplicate candidates without conflating distinct facts."""
 
     def dedupe(self, candidates: list[CandidateRecord]) -> DedupeResult:
         accepted: list[CandidateRecord] = []
         duplicates: list[tuple[str, str]] = []
         rejections: list[Rejection] = []
         title_keys: dict[tuple[str, str, str, str | None], int] = {}
-        source_keys: dict[tuple[str, str | None, str | None, str | None], int] = {}
+        source_keys: dict[tuple[str, str | None, str | None, str | None], list[int]] = {}
 
         for candidate in candidates:
-            existing_index = self._find_existing_index(candidate, title_keys, source_keys)
+            title_key = _title_key(candidate)
+            existing_index = title_keys.get(title_key)
+            if existing_index is None:
+                possible_indices = {
+                    index
+                    for source_key in _source_keys(candidate)
+                    for index in source_keys.get(source_key, [])
+                }
+                for index in sorted(possible_indices):
+                    if _content_similarity(candidate, accepted[index]) >= 0.72:
+                        existing_index = index
+                        break
             if existing_index is None:
                 accepted.append(candidate)
                 self._index_candidate(candidate, len(accepted) - 1, title_keys, source_keys)
@@ -49,30 +61,18 @@ class BasicDeduper:
 
         return DedupeResult(accepted=accepted, duplicates=duplicates, rejections=rejections)
 
-    def _find_existing_index(
-        self,
-        candidate: CandidateRecord,
-        title_keys: dict[tuple[str, str, str, str | None], int],
-        source_keys: dict[tuple[str, str | None, str | None, str | None], int],
-    ) -> int | None:
-        title_key = _title_key(candidate)
-        if title_key in title_keys:
-            return title_keys[title_key]
-        for source_key in _source_keys(candidate):
-            if source_key in source_keys:
-                return source_keys[source_key]
-        return None
-
+    @staticmethod
     def _index_candidate(
-        self,
         candidate: CandidateRecord,
         index: int,
         title_keys: dict[tuple[str, str, str, str | None], int],
-        source_keys: dict[tuple[str, str | None, str | None, str | None], int],
+        source_keys: dict[tuple[str, str | None, str | None, str | None], list[int]],
     ) -> None:
         title_keys[_title_key(candidate)] = index
         for source_key in _source_keys(candidate):
-            source_keys[source_key] = index
+            indices = source_keys.setdefault(source_key, [])
+            if index not in indices:
+                indices.append(index)
 
 
 def _title_key(candidate: CandidateRecord) -> tuple[str, str, str, str | None]:
@@ -92,6 +92,17 @@ def _source_keys(
         for source_ref in candidate.source_refs
         if source_ref.uri or source_ref.segment_id
     ]
+
+
+def _content_similarity(first: CandidateRecord, second: CandidateRecord) -> float:
+    def normalized(candidate: CandidateRecord) -> str:
+        return " ".join(
+            " ".join([candidate.title, candidate.summary, candidate.details or ""])
+            .casefold()
+            .split()
+        )
+
+    return SequenceMatcher(None, normalized(first), normalized(second)).ratio()
 
 
 def _merge_candidates(first: CandidateRecord, second: CandidateRecord) -> CandidateRecord:

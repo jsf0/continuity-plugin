@@ -207,7 +207,7 @@ class IngestionPipeline:
     ) -> list[SourceDocument]:
         documents: list[SourceDocument] = []
         for root in root_paths:
-            documents.extend(
+            discovered = [
                 document
                 for document in self.connector.discover(
                     root,
@@ -218,7 +218,18 @@ class IngestionPipeline:
                     collection=collection,
                 )
                 if document.source_type in _PARSEABLE_SOURCE_TYPES
-            )
+            ]
+            if len(root_paths) > 1:
+                namespace = stable_hash(str(root.resolve()))[:12]
+                discovered = [
+                    replace(
+                        document,
+                        source_id=f"{namespace}:{document.source_id}",
+                        metadata={**document.metadata, "root": str(root.resolve())},
+                    )
+                    for document in discovered
+                ]
+            documents.extend(discovered)
         return documents
 
     def _segment_documents(
