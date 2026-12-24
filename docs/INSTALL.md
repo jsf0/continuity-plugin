@@ -211,6 +211,23 @@ ${HERMES_HOME:-$HOME/.hermes}/continuity/continuity.db
 
 Removing plugin code does not remove runtime memory data.
 
+## Move memory to a new install
+
+Back up the old machine's database and restore it after installing the plugin on
+the new machine:
+
+```bash
+# Old machine (from the repository root):
+uv run continuity-backup
+# Copy the printed archive, then on the new machine after ./scripts/install.sh:
+uv run continuity-restore /path/to/continuity-backup-<UTC>.tar.gz
+```
+
+The archive carries records, vectors, FTS, association graph, skill links,
+corpus data, and the `memory:` config block. See
+[`docs/OPERATIONS.md`](OPERATIONS.md#backup) for verification, `--dry-run`,
+`--show-config`, and in-place restore details.
+
 ## Upgrade
 
 From the repository root:
@@ -227,7 +244,7 @@ The installer replaces the installed plugin code directory. It does not edit con
 Before major upgrades, back up the database:
 
 ```bash
-cp "${HERMES_HOME:-$HOME/.hermes}/continuity/continuity.db" continuity.db.backup
+uv run continuity-backup
 ```
 
 ## Roll back

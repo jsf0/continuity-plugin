@@ -119,6 +119,15 @@ batched prompt construction, response validation, corpus-frequency guard, tag
 provenance, and the `continuity-enrich-tags` CLI entrypoint.
 
 ```text
+continuity/backup.py
+```
+
+Portable backup and restore: SQLite online snapshot, manifest and checksum
+verification, allowlisted archive extraction, pre-restore snapshot, schema
+migration, and the `continuity-backup` / `continuity-restore` CLI entrypoints
+plus `python -m continuity.backup` dispatch.
+
+```text
 continuity/facets.py
 continuity/context_labels.py
 continuity/dynamic_expansion.py
@@ -191,6 +200,15 @@ Runs the optional LLM tag-enrichment pass against an existing continuity
 database. From a checkout it is equivalent to the `continuity-enrich-tags`
 console script; see `docs/OPERATIONS.md`.
 
+```text
+scripts/backup.py
+scripts/restore.py
+```
+
+Create and restore portable verified continuity memory archives. From a checkout
+they are equivalent to the `continuity-backup` and `continuity-restore` console
+scripts; see `docs/OPERATIONS.md`.
+
 ## Examples
 
 ```text
@@ -214,6 +232,7 @@ tests/test_staleness*.py            stale/archive lifecycle
 tests/test_dream*.py                maintenance cycle
 tests/test_record_quality*.py       quality reports/backfill
 tests/test_tag_enrichment.py        LLM tag enrichment, validation, frequency guard
+tests/test_backup_restore.py        backup archives, verification, restore safety
 tests/ingest/                       corpus ingestion tests
 ```
 

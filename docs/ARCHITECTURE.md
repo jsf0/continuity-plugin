@@ -63,6 +63,12 @@ ${HERMES_HOME:-$HOME/.hermes}/continuity/continuity.db
 
 SQLite keeps the default install dependency-free and easy to inspect, back up, or delete.
 
+`continuity/backup.py` provides the portable backup/restore path: it snapshots
+the database with SQLite's online backup API, packages it with a checksummed
+manifest and the verbatim `memory:` config block, verifies archives before and
+after restore, and preserves an existing database as
+`continuity.db.pre-restore-*` before replacing it.
+
 ## Retrieval path
 
 `continuity/retrieval.py` combines several retrieval signals:

@@ -49,6 +49,7 @@ Session search remains the raw archive for conversations that were not distilled
 
 - Structured `ContextRecord` model with kinds, scopes, tags, entities, source refs, trust levels, confidence, importance, timestamps, and embedding text.
 - SQLite persistence under `$HERMES_HOME/continuity/continuity.db`.
+- Portable verified backup/restore via `continuity-backup` / `continuity-restore` (or `python -m continuity.backup`), carrying the entire SQLite memory store to a fresh Hermes install.
 - SQLite FTS5 retrieval over title, summary, details, tags, and entities.
 - Metadata scoring for project scope, tags, entities, text anchors, confidence, importance, and trust.
 - Optional vector backends:
@@ -279,6 +280,39 @@ provenance are skipped unless `--include-enriched` is passed. Run
 `continuity_reindex_vectors` after applying tags so vectors reflect changed
 embedding text. The provider itself remains LLM-free; run the pass manually or
 from a scheduled Hermes job.
+
+### Backup and restore
+
+The whole continuity store lives in one SQLite database, so moving machines
+means moving one verified archive:
+
+```bash
+# On the old machine (from the plugin checkout):
+uv run continuity-backup
+# -> writes ${HERMES_HOME:-~/.hermes}/backups/continuity/continuity-backup-<UTC>.tar.gz
+
+# On the new machine, after installing the plugin but before starting Hermes:
+uv run continuity-restore /path/to/continuity-backup-<UTC>.tar.gz
+```
+
+`continuity-backup` takes an online-consistent SQLite snapshot (safe while
+Hermes runs), packages `continuity.db` with a manifest (schema version, counts,
+SHA-256) and the verbatim `memory:` config block from `config.yaml`, and
+verifies the archive before finishing. `continuity-restore --dry-run` checks an
+archive without writing; a real restore snapshots any existing database to
+`continuity.db.pre-restore-<UTC>`, refuses to overwrite a database another
+process has open (unless `--force`), migrates an older schema, and re-verifies
+the result. Use `--show-config` to print the archived `memory:` block for
+manual merging into the new install's config. Without a checkout, run the same
+commands from the installed plugin with
+
+```bash
+PYTHONPATH="${HERMES_HOME:-$HOME/.hermes}/plugins" python3 -m continuity.backup backup
+PYTHONPATH="${HERMES_HOME:-$HOME/.hermes}/plugins" python3 -m continuity.backup restore ARCHIVE
+```
+
+See [`docs/OPERATIONS.md`](docs/OPERATIONS.md) for options, exit behavior, and
+privacy notes.
 
 ## Development
 

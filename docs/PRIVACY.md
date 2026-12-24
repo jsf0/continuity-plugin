@@ -122,13 +122,20 @@ This does not remove plugin code or edit Hermes config.
 
 ## Backup privacy
 
-Database backups contain the same private data as the live database. Store backups with the same care.
+`continuity-backup` archives contain the same private data as the live database
+in an unencrypted `.tar.gz` (database snapshot plus the top-level `memory:`
+config block; API keys and other config sections are excluded). Archives are
+created with mode `0600`. Store them with the same care as the live database,
+encrypt them if you move them across untrusted storage, and do not commit them
+to git.
 
 ```bash
-cp "${HERMES_HOME:-$HOME/.hermes}/continuity/continuity.db" continuity.db.backup
+uv run continuity-backup
 ```
 
-Do not commit backups to git.
+Restoring in place first saves the replaced database as
+`continuity.db.pre-restore-<UTC>` (mode `0600`); delete that file when you no
+longer need the old copy.
 
 ## Corpus ingestion privacy
 

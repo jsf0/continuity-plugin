@@ -44,6 +44,7 @@ continuity/py.typed
 continuity/__init__.py
 continuity/retrieval.py
 continuity/store.py
+continuity/backup.py
 ```
 
 Also verify wheel metadata reports the intended version and contains:
@@ -53,10 +54,12 @@ Also verify wheel metadata reports the intended version and contains:
 continuity = continuity:register
 ```
 
-Verify console scripts include the tag-enrichment CLI:
+Verify console scripts include the tag-enrichment and backup/restore CLIs:
 
 ```text
 continuity-enrich-tags = continuity.tag_enrichment:main
+continuity-backup = continuity.backup:backup_main
+continuity-restore = continuity.backup:restore_main
 ```
 
 ## 5. Run isolated install smoke
@@ -98,6 +101,8 @@ Confirm helper scripts are documented and safe:
 - `scripts/install.sh`
 - `scripts/uninstall.sh`
 - `scripts/enrich-tags.py`
+- `scripts/backup.py`
+- `scripts/restore.py`
 
 ## 7. Bump version if needed
 

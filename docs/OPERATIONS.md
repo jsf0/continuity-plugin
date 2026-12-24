@@ -214,27 +214,94 @@ vectors reflect changed embedding text.
 
 ## Backup
 
-To back up the continuity database:
+Create one portable, verified archive of the entire continuity memory store:
 
 ```bash
-cp "${HERMES_HOME:-$HOME/.hermes}/continuity/continuity.db" continuity.db.backup
+# From a development checkout:
+uv run continuity-backup
+
+# Without uv:
+python scripts/backup.py
+
+# Without a checkout, from the installed plugin:
+PYTHONPATH="${HERMES_HOME:-$HOME/.hermes}/plugins" python3 -m continuity.backup backup
 ```
 
-For a more careful SQLite backup while a process might be active, use the SQLite shell if available:
+The default output is
+`${HERMES_HOME:-$HOME/.hermes}/backups/continuity/continuity-backup-<UTC>.tar.gz`.
+Pass `-o PATH` to choose an archive file (`*.tar.gz`) or a directory. Other
+options: `--db PATH` for a non-default database, `--hermes-home DIR`, and
+`--json` for machine-readable output.
 
-```bash
-sqlite3 "${HERMES_HOME:-$HOME/.hermes}/continuity/continuity.db" ".backup continuity.db.backup"
-```
+The archive contains:
+
+- `continuity.db` — a transactionally consistent snapshot taken with SQLite's
+  online backup API, so it is safe to run while Hermes is active. It includes
+  records, vectors, FTS indexes, association edges, skill links, corpus
+  documents/segments, retrieval events, session observations, and provider
+  state.
+- `manifest.json` — archive format version, plugin and schema versions,
+  creation time, source host, database SHA-256/size, table counts, and vector
+  model inventory.
+- `config.memory.yaml` — the verbatim top-level `memory:` block from
+  `${HERMES_HOME:-$HOME/.hermes}/config.yaml` when present. Other config
+  sections (including API keys) are never copied.
+
+Before the archive is accepted it is re-read and verified: member allowlist,
+database SHA-256 and size, SQLite `integrity_check`, manifest count
+comparison, foreign-key check, and FTS5 integrity check. The archive and
+database snapshot are written with mode `0600`. An existing output file is
+never overwritten — pick another path or remove it first.
 
 ## Restore
 
-Stop Hermes or start from a session where the provider is not actively writing, then copy the backup back into place:
+Restore on a new Hermes install to carry over the previous memory:
 
-```bash
-cp continuity.db.backup "${HERMES_HOME:-$HOME/.hermes}/continuity/continuity.db"
-```
+1. Install the continuity plugin (catalog install or `./scripts/install.sh`),
+   but do not start a Hermes session yet.
+2. Copy the archive to the new machine.
+3. Verify it without writing anything:
 
-Restart Hermes or start a new session.
+   ```bash
+   uv run continuity-restore /path/to/continuity-backup-<UTC>.tar.gz --dry-run
+   ```
+
+4. Restore it into the new install:
+
+   ```bash
+   uv run continuity-restore /path/to/continuity-backup-<UTC>.tar.gz
+   ```
+
+   Without `uv`: `python scripts/restore.py ...`. Without a checkout, from the
+   installed plugin:
+   `PYTHONPATH="${HERMES_HOME:-$HOME/.hermes}/plugins" python3 -m continuity.backup restore ...`.
+   Use `--hermes-home DIR` or `--db PATH` for non-default locations.
+
+5. Start a new Hermes session and call `continuity_status`; expect
+   `record_count` to match the restored count and `records_missing_vectors` to
+   be `0` when the embedding model is configured. If the new install uses a
+   different embedding model, the plugin re-embeds records on first
+   initialization; archived vectors remain keyed by their original model.
+
+Restore behavior:
+
+- before touching an existing database, it is snapshotted to
+  `continuity.db.pre-restore-<UTC>` in the same directory (mode `0600`);
+- the restored file is staged next to the target, `fsync`ed, and atomically
+  renamed into place; stale `-journal`/`-wal`/`-shm` sidecars are removed;
+- older backup schemas are migrated immediately; a backup from a newer schema
+  than the plugin supports is refused unless `--force` is passed;
+- an in-place restore is refused if another process holds the target database
+  open (the PIDs are shown) unless `--force` is passed; stop Hermes before
+  restoring in place;
+- after restoring, SQLite integrity, table counts, and FTS checks run again.
+
+`--show-config` prints the archived `memory:` block so you can merge the
+original retrieval/vector settings into the new install's `config.yaml`.
+Restore never edits `config.yaml` itself.
+
+Both commands exit `0` on success and `1` on any verification or restore error,
+and accept `--json` for scripted use.
 
 ## Wipe all continuity data
 
@@ -280,5 +347,5 @@ For normal local use:
 - use `continuity_debug_retrieval` when a memory surprises you;
 - run `continuity_prune_stale(dry_run=true)` before large cleanup;
 - archive stale records before deleting them;
-- back up `continuity.db` before upgrades or bulk imports;
+- back up the database with `continuity-backup` before upgrades or bulk imports;
 - keep real memory databases out of public repositories.

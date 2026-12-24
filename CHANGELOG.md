@@ -5,6 +5,35 @@ All notable changes to Hermes Continuity Memory are documented here.
 This project uses pre-1.0 semantic versioning. Minor versions may change plugin
 behavior while the provider API is still stabilizing.
 
+## 0.6.0 — 2026-12-24
+
+### Added
+
+- Portable continuity memory backup and restore: `continuity-backup` and
+  `continuity-restore` console scripts plus `scripts/backup.py`,
+  `scripts/restore.py`, and `python -m continuity.backup backup|restore` for
+  installs without a checkout. A backup is one verified `.tar.gz` containing an
+  online SQLite snapshot, a manifest (plugin/schema versions, SHA-256, sizes,
+  table counts, vector-model inventory), and the verbatim top-level `memory:`
+  config block (other config sections and API keys are excluded).
+- Restore verifies archive members, checksums, counts, FTS, and SQLite
+  integrity before writing; snapshots an existing database to
+  `continuity.db.pre-restore-<UTC>`; stages and atomically replaces the target
+  while clearing stale sidecars; refuses a target held open by another process
+  or a newer schema unless `--force`; migrates older schemas; and re-verifies
+  the result. `--dry-run` verifies without writing, `--show-config` prints the
+  archived `memory:` block, and both commands support `--json`.
+- Tests cover full-store round trips, fresh-install restore, pre-restore
+  snapshots, empty databases, open-file and newer-schema refusal, checksum and
+  count tampering, archive member allowlisting/links, CLI text/JSON output,
+  wrapper scripts, and module dispatch.
+
+### Documentation
+
+- OPERATIONS, README, INSTALL, PRIVACY, ARCHITECTURE, REPO_MAP, and RELEASE
+  now document the backup archive format, restore safety behavior, and the
+  new-install migration workflow.
+
 ## 0.5.2 — 2026-12-24
 
 ### Fixed
