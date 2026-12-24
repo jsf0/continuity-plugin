@@ -17,6 +17,25 @@ _DECISION_TERMS = frozenset({"decided", "declined", "chose", "decision"})
 _PROJECT_TERMS = frozenset(
     {"uses", "project", "repo", "convention", "test", "verify", "build", "verification"}
 )
+_USER_PREFERENCE_TERMS = frozenset(
+    {
+        "prefer",
+        "likes",
+        "liked",
+        "dislikes",
+        "favorite",
+        "favourite",
+        "wants",
+        "wanted",
+        "avoid",
+        "prohibit",
+        "require",
+        "work style",
+        "work_style",
+        "call them",
+        "timezone",
+    }
+)
 
 
 def build_mirrored_memory_record(
@@ -126,7 +145,9 @@ def classify_memory_write(target: str, content: str, *, scope_project: str | Non
 
     normalized = content.lower()
     if target == "user":
-        return "user_preference"
+        if _contains_any(normalized, _USER_PREFERENCE_TERMS):
+            return "user_preference"
+        return "user_fact"
     if _contains_any(normalized, _LESSON_TERMS):
         return "lesson_learned"
     if _contains_any(normalized, _DECISION_TERMS):

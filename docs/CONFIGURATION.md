@@ -76,7 +76,7 @@ memory:
       include_records: true
       max_chars: 1200
       max_records: 5
-      kinds: [user_preference, project_convention]
+      kinds: [user_preference, user_fact, project_convention]
       min_importance: 0.75
 
     dream:
@@ -569,7 +569,7 @@ Default: `5`.
 
 Record kinds eligible for pinning.
 
-Default: `[user_preference, project_convention]`.
+Default: `[user_preference, user_fact, project_convention]`.
 
 ### `pinned_system_prompt.min_importance`
 

@@ -32,7 +32,7 @@ The central object is `ContextRecord`, defined in `continuity/models.py`.
 A record includes:
 
 - `id` — stable record identifier.
-- `kind` — record type, such as `user_preference`, `decision`, `lesson_learned`, `environment_fact`, `project_convention`, `active_project_state`, or corpus-derived kinds.
+- `kind` — record type, such as `user_preference`, `user_fact`, `decision`, `lesson_learned`, `environment_fact`, `project_convention`, `active_project_state`, or corpus-derived kinds.
 - `title`, `summary`, and optional `details` — compact human-readable memory content.
 - scopes — optional `scope_project`, `scope_user`, `scope_repo`, and `scope_profile`.
 - `tags` and `entities` — retrieval anchors and metadata.
@@ -124,7 +124,7 @@ memory:
       include_records: true
       max_chars: 1200
       max_records: 5
-      kinds: [user_preference, project_convention]
+      kinds: [user_preference, user_fact, project_convention]
       min_importance: 0.75
 ```
 

@@ -66,6 +66,7 @@ FACET_TOKEN_MAP: dict[str, frozenset[str]] = {
     "personal_preference": frozenset(
         {"prefer", "preference", "user_preference", "style", "personal"}
     ),
+    "personal_fact": frozenset({"user_fact", "user-fact"}),
     "personal_hardware": frozenset(
         {"desktop", "gpu", "hardware", "laptop", "machine", "pc", "workstation"}
     ),
@@ -124,4 +125,6 @@ def facets_for_record(record: ContextRecord) -> set[str]:
         facets.add("software_project")
     if record.kind == "user_preference":
         facets.add("personal_preference")
+    if record.kind == "user_fact":
+        facets.add("personal_fact")
     return facets

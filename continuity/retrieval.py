@@ -172,7 +172,7 @@ WEAK_ANCHOR_TOKENS = (
     )
 )
 PERSONAL_QUERY_RAW_TERMS = frozenset({"i", "me", "my", "mine", "myself"})
-PERSONAL_KINDS = frozenset({"user_preference", "user_fact", "personal_setup", "vehicle_fact"})
+PERSONAL_KINDS = frozenset({"user_preference", "user_fact"})
 PROJECT_STATUS_KINDS = frozenset({"active_project_state", "project_convention"})
 GENERIC_ASSOCIATION_EDGE_TYPES = frozenset({"tag_overlap", "semantic_similarity"})
 GENERIC_PROJECT_SCOPES = frozenset({"root", ".", ""})

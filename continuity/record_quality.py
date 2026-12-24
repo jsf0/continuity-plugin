@@ -12,22 +12,23 @@ from .models import ContextRecord
 
 STRUCTURAL_TAGS = frozenset(
     {
-        "built_in_memory",
-        "memory_target:user",
-        "memory_target:memory",
-        "user_preference",
-        "environment_fact",
-        "project_convention",
-        "lesson_learned",
+        "built-in-memory",
+        "memory-target:user",
+        "memory-target:memory",
+        "user-preference",
+        "user-fact",
+        "environment-fact",
+        "project-convention",
+        "lesson-learned",
         "decision",
-        "active_project_state",
-        "artifact_summary",
-        "procedure_candidate",
-        "codebase_fact",
-        "paper_finding",
-        "known_limitation",
-        "glossary_term",
-        "open_question",
+        "active-project-state",
+        "artifact-summary",
+        "procedure-candidate",
+        "codebase-fact",
+        "paper-finding",
+        "known-limitation",
+        "glossary-term",
+        "open-question",
     }
 )
 REVIEW_TRUST_LEVELS = frozenset(
@@ -94,7 +95,9 @@ def assess_record_quality(
     warnings: list[str] = []
     tags = [tag for tag in record.tags if tag]
     entities = [entity for entity in record.entities if entity]
-    meaningful_tags = [tag for tag in tags if tag not in STRUCTURAL_TAGS]
+    meaningful_tags = [
+        tag for tag in tags if tag.strip().lower().replace("_", "-") not in STRUCTURAL_TAGS
+    ]
     title = " ".join(record.title.casefold().split())
     summary_tokens = re.findall(r"[a-z0-9]+", record.summary.casefold())
     source_refs = record.sources

@@ -36,6 +36,7 @@ def build_project_capsule(project: ProjectContext, records: list[ContextRecord])
     sections.extend(_section("User decisions", _summaries_for(scoped, {"decision"})))
     sections.extend(_section("Verification", _summaries_for(scoped, {"project_convention"})))
     sections.extend(_section("User preferences", _summaries_for(scoped, {"user_preference"})))
+    sections.extend(_section("User facts", _summaries_for(scoped, {"user_fact"})))
     if len(sections) == 1:
         sections.append("No durable project facts recorded yet.")
     sources = [SourceRef(type="memory", id=record.id, label=record.kind) for record in scoped[:20]]

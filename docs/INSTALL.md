@@ -102,7 +102,7 @@ memory:
       include_records: true
       max_chars: 1200
       max_records: 5
-      kinds: [user_preference, project_convention]
+      kinds: [user_preference, user_fact, project_convention]
       min_importance: 0.75
 
     # Optional maintenance cycle. Manual continuity_dream works regardless;

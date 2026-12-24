@@ -8,7 +8,13 @@ from pathlib import Path
 from continuity.ingest.jsonl import write_jsonl
 from continuity.ingest.models import CandidateRecord, Rejection, ReviewDecision
 
-_SENSITIVE_KINDS = {"user_preference", "personal_fact", "policy_rule", "legal_obligation"}
+_SENSITIVE_KINDS = {
+    "user_preference",
+    "user_fact",
+    "personal_fact",
+    "policy_rule",
+    "legal_obligation",
+}
 
 
 @dataclass(frozen=True)

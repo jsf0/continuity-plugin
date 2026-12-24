@@ -10,7 +10,7 @@ from typing import Any
 from .config import DreamConfig, RetrievalGateConfig, SemanticCandidatesConfig
 from .dream import run_dream_cycle
 from .embeddings import VectorBackend, index_records
-from .models import ContextRecord, SkillLink, SourceRef
+from .models import ALLOWED_KINDS, ContextRecord, SkillLink, SourceRef
 from .quality_backfill import apply_quality_backfill, build_quality_backfill_report
 from .record_quality import enrich_record_metadata
 from .reranking import RerankerBackend
@@ -112,7 +112,11 @@ CONTINUITY_ADD_SCHEMA: dict[str, object] = {
         "type": "object",
         "properties": {
             "id": {"type": "string", "description": "Optional stable record id."},
-            "kind": {"type": "string", "description": "Record kind."},
+            "kind": {
+                "type": "string",
+                "description": "Record kind.",
+                "enum": sorted(ALLOWED_KINDS),
+            },
             "title": {"type": "string", "description": "Short title."},
             "summary": {"type": "string", "description": "Compact memory summary."},
             "details": {"type": "string", "description": "Optional details."},

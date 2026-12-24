@@ -155,14 +155,17 @@ def _add_misclassified_extraction_dump_candidates(
     for record in records:
         if record.id in candidates:
             continue
-        if record.trust_level != "session_extracted" or record.kind != "user_preference":
+        if record.trust_level != "session_extracted" or record.kind not in {
+            "user_preference",
+            "user_fact",
+        }:
             continue
         text = " ".join([record.title, record.summary, record.details or ""]).lower()
         marker_hits = sum(1 for marker in procedural_markers if marker in text)
         if marker_hits >= 2 or len(record.entities) >= 40:
             candidates[record.id] = StaleCandidate(
                 record.id,
-                "misclassified extracted procedural/skill dump, not a durable user preference",
+                "misclassified extracted procedural/skill dump, not a durable personal record",
             )
 
 
@@ -178,7 +181,10 @@ def _add_age_candidates(
     for record in records:
         if record.id in candidates:
             continue
-        if record.trust_level == "explicit_user" or record.kind == "user_preference":
+        if record.trust_level == "explicit_user" or record.kind in {
+            "user_preference",
+            "user_fact",
+        }:
             continue
         if record.importance > 0.4:
             continue

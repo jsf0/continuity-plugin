@@ -894,7 +894,7 @@ def _dedupe_records_for_prompt(records: list[ContextRecord]) -> list[ContextReco
 
 
 def _pinned_kind_priority(record: ContextRecord) -> int:
-    if record.kind == "user_preference":
+    if record.kind in {"user_preference", "user_fact"}:
         return 0
     if record.kind in {"project_convention", "active_project_state"}:
         return 2

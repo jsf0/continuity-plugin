@@ -9,6 +9,7 @@ from typing import Any
 ALLOWED_KINDS = frozenset(
     {
         "user_preference",
+        "user_fact",
         "environment_fact",
         "project_convention",
         "lesson_learned",

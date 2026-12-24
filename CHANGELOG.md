@@ -5,6 +5,27 @@ All notable changes to Hermes Continuity Memory are documented here.
 This project uses pre-1.0 semantic versioning. Minor versions may change plugin
 behavior while the provider API is still stabilizing.
 
+## 0.4.0 — 2026-12-24
+
+### Added
+
+- `user_fact` record kind for stable personal facts (occupation, faith, vehicle,
+  biography) that are neither preferences nor environment facts. Retrieval treats
+  it as a personal kind, pinned prompts include it by default, project capsules
+  get a "User facts" section, and age-based staleness protects it like
+  `user_preference`.
+- `personal_fact` write-time facet for `user_fact` records.
+- Memory-mirror writes for the `user` target now classify preference-like content
+  as `user_preference` and other user content as `user_fact`.
+
+### Changed
+
+- `continuity_add` tool schema advertises the allowed `kind` values.
+- Removed the never-allowed `personal_setup` and `vehicle_fact` names from
+  `PERSONAL_KINDS`.
+- Write-time structural tags are compared in their stored hyphenated form, so
+  kind tags no longer count as meaningful metadata.
+
 ## 0.3.0 — 2026-12-23
 
 ### Fixed

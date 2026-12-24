@@ -163,7 +163,10 @@ def test_dream_report_includes_quality_vector_and_graph_inventory(tmp_path: Path
     assert result["quality"]["warning_records"] == 1
     assert result["quality"]["review_required"] == 0
     assert result["quality"]["drift_records"] == 1
-    assert result["quality"]["top_warnings"] == [["generic_title", 1]]
+    assert {tuple(item) for item in result["quality"]["top_warnings"]} == {
+        ("generic_title", 1),
+        ("structural_tags_only", 1),
+    }
     assert result["vector_index"]["record_count"] == 1
     assert result["vector_index"]["indexed_count"] == 0
     assert result["vector_index"]["missing_count"] == 1

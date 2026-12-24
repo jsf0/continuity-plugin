@@ -251,6 +251,7 @@ Examples:
 MVP kinds:
 
 - `user_preference`
+- `user_fact`
 - `environment_fact`
 - `project_convention`
 - `lesson_learned`
@@ -1036,7 +1037,7 @@ Supported actions:
 
 Supported targets:
 
-- `user` — mirror as `user_preference` unless a conservative classifier can choose a better allowed kind.
+- `user` — mirror as `user_fact` unless preference-like wording supports `user_preference`.
 - `memory` — mirror as `environment_fact` unless a conservative classifier can choose `lesson_learned`, `decision`, or `project_convention`.
 
 Record requirements:
@@ -1055,11 +1056,11 @@ Do not use an LLM for this phase. Use deterministic rules only.
 
 Suggested classifier:
 
-- target `user` + preference-like wording (`prefers`, `likes`, `wants`, `call them`, `timezone`) → `user_preference`.
+- target `user` + preference-like wording (`prefers`, `likes`, `wants`, `call them`, `timezone`) → `user_preference`; other user content → `user_fact`.
 - target `memory` + `lesson`, `gotcha`, `pitfall`, `beware`, `workaround`, `quirk` → `lesson_learned`.
 - target `memory` + `decided`, `declined`, `chose`, `decision` → `decision`.
 - target `memory` + `uses`, `project`, `repo`, `convention`, `test`, `verify`, `build` → `project_convention` when project-scoped, otherwise `environment_fact`.
-- fallback: target `user` → `user_preference`; target `memory` → `environment_fact`.
+- fallback: target `user` → `user_fact`; target `memory` → `environment_fact`.
 
 ### Tasks
 
