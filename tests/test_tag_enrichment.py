@@ -218,6 +218,30 @@ def test_resolve_chat_settings_reads_config_and_env_file(tmp_path: Path, monkeyp
     assert "placeholder-value" in settings.values()
 
 
+def test_resolve_chat_settings_fallback_without_pyyaml(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    monkeypatch.delenv("TEST_TAG_SETTING", raising=False)
+    (tmp_path / "config.yaml").write_text(
+        "model:\n"
+        "  default: test-model\n"
+        "  provider: sglang\n"
+        "providers:\n"
+        "  sglang:\n"
+        "    base_url: http://127.0.0.1:9999/v1\n"
+        "    key_env: TEST_TAG_SETTING\n"
+        "web:\n"
+        "  search_backend: brave-free\n",
+        encoding="utf-8",
+    )
+    (tmp_path / ".env").write_text("TEST_TAG_SETTING=placeholder-value\n", encoding="utf-8")
+
+    settings = resolve_chat_settings(hermes_home=tmp_path)
+
+    assert settings["endpoint"] == "http://127.0.0.1:9999/v1/chat/completions"
+    assert settings["model"] == "test-model"
+    assert "placeholder-value" in settings.values()
+
+
 def test_enrich_script_help_works_outside_repo() -> None:
     import subprocess
 

@@ -459,13 +459,57 @@ def run_tag_enrichment(
     }
 
 
+def _strip_yaml_scalar(value: str) -> str:
+    text = value.strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in {"'", '"'}:
+        return text[1:-1]
+    if " #" in text:
+        text = text.split(" #", 1)[0].rstrip()
+    return text
+
+
+def _parse_simple_yaml_mapping(text: str) -> dict[str, Any]:
+    """Parse the indentation-based mapping subset used by Hermes config.
+
+    PyYAML is not a package dependency, so a clean ``uv sync --dev`` install
+    needs this fallback for ``model.*`` and ``providers.<name>.*``.  Lists and
+    flow collections are ignored; only the scalar mapping keys used for chat
+    endpoint resolution are needed here.
+    """
+
+    root: dict[str, Any] = {}
+    stack: list[tuple[int, dict[str, Any]]] = [(-1, root)]
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#") or stripped.startswith("- "):
+            continue
+        if ":" not in stripped:
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        key, _, raw_value = stripped.partition(":")
+        key = key.strip().strip("'\"")
+        if not key:
+            continue
+        while len(stack) > 1 and indent <= stack[-1][0]:
+            stack.pop()
+        parent = stack[-1][1]
+        value = raw_value.strip()
+        if value:
+            parent[key] = _strip_yaml_scalar(value)
+        else:
+            child: dict[str, Any] = {}
+            parent[key] = child
+            stack.append((indent, child))
+    return root
+
+
 def _load_config_file(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
     try:
         import yaml
     except ImportError:
-        return {}
+        return _parse_simple_yaml_mapping(path.read_text(encoding="utf-8"))
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
 

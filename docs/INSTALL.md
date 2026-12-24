@@ -296,10 +296,37 @@ memory:
     reranker:
       enabled: true
       backend: sentence-transformers
-      model: BAAI/bge-reranker-base
+      model: mixedbread-ai/mxbai-rerank-base-v2
+      min_score: 0.15
 ```
 
 Use `sqlite-hash` first unless you specifically need neural retrieval.
+
+## Optional LLM retrieval-tag enrichment
+
+`continuity_add` guidance asks the main model to include 1–3 tags in likely
+future query vocabulary. Existing or mirrored records can be tagged with an
+opt-in batch pass using the main Hermes chat model; no extra Python package is
+required from a checkout:
+
+```bash
+# Preview the five newest pending records:
+uv run continuity-enrich-tags --limit 5 --dry-run
+
+# Apply to pending records in batches of 25:
+uv run continuity-enrich-tags --limit 25 --batch-size 25
+```
+
+Without `uv`, run `python scripts/enrich-tags.py` with the same options. The
+endpoint, model, and key resolve from the active Hermes config and
+`$HERMES_HOME/.env` (override with `--endpoint`, `--model`, `--key-env`). The
+pass selects active records without `quality.tag_enrichment` provenance
+(newest-first), validates at most three tags per record, drops tags whose
+projected corpus share would exceed 20%, and skips already-enriched records.
+Use `--ids RECORD_ID ...` to target specific records, `--limit 0` for all
+pending records, and `--dry-run` to preview. After applying tags, run
+`continuity_reindex_vectors` or restart Hermes so vectors reflect changed
+embedding text. See `docs/OPERATIONS.md` for maintenance details.
 
 ## Troubleshooting quick checks
 

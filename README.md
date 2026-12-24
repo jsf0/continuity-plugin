@@ -256,22 +256,29 @@ for the same kind of tags:
 
 ```bash
 # Preview suggestions without changing the database:
-uv run continuity-enrich-tags --ids mirror_user_63672b3a47dcf582 --dry-run
+uv run continuity-enrich-tags --limit 5 --dry-run
+
+# Target specific records by id:
+uv run continuity-enrich-tags --ids RECORD_ID --dry-run
 
 # Enrich the 25 newest pending records (one model call per batch):
 uv run continuity-enrich-tags --limit 25 --batch-size 25
 ```
 
-The endpoint/model/key resolve from the active Hermes config (`model.provider`
-and `providers.<provider>`) and `$HERMES_HOME/.env`, or can be overridden with
-`--endpoint`, `--model`, and `--key-env`. Accepted tags are normalized, capped at
-three per record, rejected when generic/existing/unsafe, and stored with
-provenance under `quality.tag_enrichment` (`source`, `model`, `run_at`,
-`tags_added`). Any suggested tag whose projected share of active records would
-exceed 20% is dropped (disable with `--no-frequency-guard`). Records already
-carrying that provenance are skipped unless `--include-enriched` is passed. The
-provider itself remains LLM-free; run the pass manually or from a scheduled
-Hermes job.
+In a checkout without `uv`, run the same options with
+`python scripts/enrich-tags.py`; installing the Python package also exposes the
+`continuity-enrich-tags` console script. The endpoint/model/key resolve from the
+active Hermes config (`model.provider` and `providers.<provider>`) and
+`$HERMES_HOME/.env`, or can be overridden with `--endpoint`, `--model`, and
+`--key-env`. Accepted tags are normalized, capped at three per record, rejected
+when generic/existing/unsafe, and stored with provenance under
+`quality.tag_enrichment` (`source`, `model`, `run_at`, `tags_added`). Any
+suggested tag whose projected share of active records would exceed 20% is
+dropped (disable with `--no-frequency-guard`). Records already carrying that
+provenance are skipped unless `--include-enriched` is passed. Run
+`continuity_reindex_vectors` after applying tags so vectors reflect changed
+embedding text. The provider itself remains LLM-free; run the pass manually or
+from a scheduled Hermes job.
 
 ## Development
 

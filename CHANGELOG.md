@@ -5,6 +5,25 @@ All notable changes to Hermes Continuity Memory are documented here.
 This project uses pre-1.0 semantic versioning. Minor versions may change plugin
 behavior while the provider API is still stabilizing.
 
+## 0.5.2 — 2026-12-24
+
+### Fixed
+
+- Tag-enrichment config resolution now falls back to a stdlib YAML-subset parser
+  when PyYAML is not installed, so `uv run continuity-enrich-tags` works in a
+  clean `uv sync --dev` environment where PyYAML is not a package dependency.
+- `scripts/smoke-test.sh` no longer depends on the checkout folder being named
+  `continuity-plugin` when verifying built-in memory mirroring.
+
+### Documentation
+
+- README, INSTALL, OPERATIONS, REPO_MAP, ARCHITECTURE, PRIVACY, and RELEASE now
+  document the opt-in LLM tag-enrichment pass, its privacy boundary, frequency
+  guard, dry-run workflow, and console script.
+- INSTALL's optional reranker example now matches the recommended
+  `mixedbread-ai/mxbai-rerank-base-v2` model with `min_score: 0.15`; README uses
+  a synthetic record-id placeholder instead of a real memory id.
+
 ## 0.5.1 — 2026-12-24
 
 ### Added

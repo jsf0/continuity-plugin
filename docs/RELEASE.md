@@ -53,6 +53,12 @@ Also verify wheel metadata reports the intended version and contains:
 continuity = continuity:register
 ```
 
+Verify console scripts include the tag-enrichment CLI:
+
+```text
+continuity-enrich-tags = continuity.tag_enrichment:main
+```
+
 ## 5. Run isolated install smoke
 
 The repository smoke test creates a temporary `HERMES_HOME`, installs the plugin through the real Hermes loader, initializes it using native `memory.continuity` configuration, exercises add/search/prefetch/delete, verifies memory mirroring and skill links, and checks wheel metadata when `uv` is available. Set `HERMES_AGENT_HOME` to a real Hermes checkout when it is not in the default `$HOME/.hermes/hermes-agent` location.
@@ -91,6 +97,7 @@ Confirm helper scripts are documented and safe:
 
 - `scripts/install.sh`
 - `scripts/uninstall.sh`
+- `scripts/enrich-tags.py`
 
 ## 7. Bump version if needed
 

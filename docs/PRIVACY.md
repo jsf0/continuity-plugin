@@ -13,7 +13,8 @@ Continuity may store:
 - imported corpus-derived records and source references;
 - retrieval event logs for diagnostics;
 - optional vector rows derived from record text;
-- association graph edges between related records.
+- association graph edges between related records;
+- optional tag-enrichment provenance under `quality.tag_enrichment`.
 
 Records can include user preferences, project state, decisions, environment facts, source references, and debugging lessons.
 
@@ -143,6 +144,10 @@ Safe default flow:
 Do not ingest private documents unless you are comfortable with distilled records and source references being stored in the continuity database.
 
 LLM extraction is explicit opt-in. If you use an LLM extractor, source text and model output should be treated as untrusted data and reviewed before import.
+
+## LLM tag enrichment privacy
+
+Retrieval-tag enrichment is also explicit opt-in and manual: normal retrieval never sends records to an LLM. When you run `continuity-enrich-tags` (or `scripts/enrich-tags.py`), the pass sends each batch's record id, kind, title, summary, existing tags, and up to ten entities to the chat endpoint configured in Hermes (`model.provider` / `providers.<provider>`, or `--endpoint`). If that provider is local, the data stays on that host; if it is remote, those record excerpts leave the machine. The model's response is validated locally (lowercase tags, max three per record, generic/reserved/unsafe tags rejected) and only accepted tags plus model provenance are stored. Use `--dry-run` to preview suggestions without writing tags, and do not run the pass on records you are unwilling to send to the configured model.
 
 ## Public demos and test fixtures
 

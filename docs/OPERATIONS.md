@@ -178,6 +178,40 @@ continuity_quality_report
 
 This reports quality warnings such as weak summaries, questionable metadata, or records that may need review. Quality reports are advisory; inspect before mutating records.
 
+## Tag enrichment
+
+Explicit `continuity_add` records receive tag guidance from the main model at
+write time. Existing, mirrored, or extracted records can receive LLM-assigned
+retrieval tags through an opt-in batch pass:
+
+```bash
+# From a development checkout:
+uv run continuity-enrich-tags --limit 25 --batch-size 25
+
+# Without uv:
+python scripts/enrich-tags.py --limit 25 --batch-size 25
+
+# Preview only / target specific records / process all pending:
+uv run continuity-enrich-tags --limit 10 --dry-run
+uv run continuity-enrich-tags --ids RECORD_ID --dry-run
+uv run continuity-enrich-tags --limit 0 --batch-size 40
+```
+
+The pass selects active records without `quality.tag_enrichment` provenance,
+newest-first, sends bounded batches to the configured main chat model
+(`model.provider` / `providers.<provider>` in Hermes config, or `--endpoint`,
+`--model`, `--key-env`), and stores accepted tags plus provenance under
+`quality.tag_enrichment`. Suggestions are normalized, capped at three per
+record, and rejected when they duplicate existing tags or are generic/reserved/
+unsafe. Tags whose projected share of active records would exceed 20% are
+dropped (`--no-frequency-guard` disables this; `--max-tag-document-fraction`
+changes the threshold; the guard skips corpora under 20 records). Already
+enriched records are skipped unless `--include-enriched` is passed.
+
+The provider remains LLM-free and never sends records during normal retrieval.
+After applying tags, run `continuity_reindex_vectors` (or restart Hermes) so
+vectors reflect changed embedding text.
+
 ## Backup
 
 To back up the continuity database:

@@ -104,7 +104,7 @@ provider.on_memory_write("add", "memory", f"{ROOT.name} gotcha: delegate_task su
 mirrored = json.loads(
     provider.handle_tool_call(
         "continuity_search",
-        {"query": "worker stuck", "scope_project": ROOT.name, "limit": 3},
+        {"query": "worker stuck", "limit": 3},
     )
 )
 assert mirrored["success"] is True, mirrored

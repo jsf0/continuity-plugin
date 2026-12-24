@@ -92,6 +92,11 @@ Session end
 
 Corpus ingestion
   └─ review-first JSONL candidates are validated and explicitly imported
+
+LLM tag enrichment (opt-in batch)
+  └─ continuity-enrich-tags / scripts/enrich-tags.py asks the configured chat
+     model for up to three future-query tags and stores provenance under
+     quality.tag_enrichment
 ```
 
 All write paths should keep records compact, source-linked, and free of secrets. Obvious secret patterns are redacted or rejected in supported paths, but this is not comprehensive DLP.

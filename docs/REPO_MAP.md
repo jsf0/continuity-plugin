@@ -111,6 +111,14 @@ continuity/quality_backfill.py
 Record quality checks and quality-report/backfill helpers.
 
 ```text
+continuity/tag_enrichment.py
+```
+
+Optional LLM-assisted retrieval-tag enrichment for existing or mirrored records:
+batched prompt construction, response validation, corpus-frequency guard, tag
+provenance, and the `continuity-enrich-tags` CLI entrypoint.
+
+```text
 continuity/facets.py
 continuity/context_labels.py
 continuity/dynamic_expansion.py
@@ -175,6 +183,14 @@ scripts/report-record-quality.py
 
 Reports record-quality warnings for an existing continuity database.
 
+```text
+scripts/enrich-tags.py
+```
+
+Runs the optional LLM tag-enrichment pass against an existing continuity
+database. From a checkout it is equivalent to the `continuity-enrich-tags`
+console script; see `docs/OPERATIONS.md`.
+
 ## Examples
 
 ```text
@@ -197,6 +213,7 @@ tests/test_memory_mirror*.py        built-in memory mirroring
 tests/test_staleness*.py            stale/archive lifecycle
 tests/test_dream*.py                maintenance cycle
 tests/test_record_quality*.py       quality reports/backfill
+tests/test_tag_enrichment.py        LLM tag enrichment, validation, frequency guard
 tests/ingest/                       corpus ingestion tests
 ```
 
@@ -216,6 +233,7 @@ uv run pytest tests/ -q
 | Database schema | `continuity/store.py` | migration tests, smoke test |
 | Built-in memory mirroring | `continuity/memory_mirror.py` | mirror tests, safety docs |
 | Corpus ingestion | `continuity/ingest/` | ingestion tests, `docs/CORPUS_INGESTION.md` |
+| Tag enrichment | `continuity/tag_enrichment.py`, `scripts/enrich-tags.py` | `tests/test_tag_enrichment.py`, README, `docs/OPERATIONS.md`, `docs/INSTALL.md` |
 | Install flow | `scripts/install.sh` | `docs/INSTALL.md`, smoke test |
 | Public demos | `examples/demo_memory/`, `scripts/demo-*` | demo tests, `docs/DEMO.md` |
 | Release gate | `.github/workflows/ci.yml`, `docs/RELEASE.md` | local gate commands |
