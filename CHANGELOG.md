@@ -5,6 +5,24 @@ All notable changes to Hermes Continuity Memory are documented here.
 This project uses pre-1.0 semantic versioning. Minor versions may change plugin
 behavior while the provider API is still stabilizing.
 
+## 0.4.1 — 2026-12-24
+
+### Fixed
+
+- Dynamic expansion no longer anchors on corpus-generic tokens such as `user`
+  (or, in 20+-record corpora, terms appearing in more than 20% of records), and
+  no longer re-proposes phrases built only from tokens already in the query.
+  Generic query words can no longer harvest unrelated entities from WebUI/system
+  records and outrank a direct answer.
+- Tag/entity scoring now matches query tokens inside multi-word entities (for
+  example `Byzantine Catholic`) and drops corpus-generic tokens from flat bonus
+  credit, so entity scores reflect distinctive anchors instead of junk entities
+  like `USER`. Document-frequency genericity applies only once the corpus has at
+  least 20 records; structural generic terms are always excluded.
+- Capitalized-phrase metadata extraction ignores common sentence-initial and
+  system words (`USER`, `No`, `Type`, `Port`, `NOTE`, `Specific`, month
+  abbreviations), preventing new records from storing those as entities.
+
 ## 0.4.0 — 2026-12-24
 
 ### Added

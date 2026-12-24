@@ -24,7 +24,7 @@ from .embeddings import VectorBackend
 from .models import ContextRecord, SkillLink
 from .reranking import RerankerBackend
 from .store import ContinuityStore
-from .vocabulary import CorpusTermStats
+from .vocabulary import CorpusTermStats, is_distinctive_anchor
 
 SCOPE_BONUS = 1.0
 CAPSULE_SCOPE_BONUS = 2.0
@@ -1450,8 +1450,8 @@ def _has_strong_activation_anchor(
     if not strong_tokens:
         return False
     record = candidate.record
-    record_tags = {_normalize_token(tag) for tag in record.tags}
-    record_entities = {_normalize_token(entity) for entity in record.entities}
+    record_tags = _metadata_value_tokens(record.tags)
+    record_entities = _metadata_value_tokens(record.entities)
     project_tokens = _query_tokens(record.scope_project or "")
     if strong_tokens & (record_tags | record_entities | project_tokens):
         return True
@@ -1598,20 +1598,45 @@ def _self_referential_echo(
     return tokens <= _record_text_tokens(record)
 
 
+def _metadata_value_tokens(values: list[str]) -> set[str]:
+    """Return whole normalized values plus their component query tokens.
+
+    Entities are usually multi-word phrases ("Byzantine Catholic"), while query
+    tokens are single words.  Matching whole phrases only silently ignores
+    every multi-word entity, so include both forms.
+    """
+
+    tokens: set[str] = set()
+    for value in values:
+        normalized = _normalize_token(value)
+        if normalized:
+            tokens.add(normalized)
+        tokens.update(_query_tokens(value))
+    return tokens
+
+
+def _distinctive_metadata_matches(matches: set[str], stats: CorpusTermStats | None) -> set[str]:
+    """Drop corpus-generic tokens so flat bonuses require a distinctive anchor."""
+
+    if stats is None:
+        return matches
+    return {token for token in matches if is_distinctive_anchor(stats, token)}
+
+
 def _apply_metadata_score(
     candidate: CandidateScore, tokens: set[str], stats: CorpusTermStats | None = None
 ) -> None:
     record = candidate.record
-    record_tags = {_normalize_token(tag) for tag in record.tags}
-    record_entities = {_normalize_token(entity) for entity in record.entities}
+    record_tags = _metadata_value_tokens(record.tags)
+    record_entities = _metadata_value_tokens(record.entities)
     record_text_tokens = _record_text_tokens(record)
 
-    tag_matches = tokens & record_tags
+    tag_matches = _distinctive_metadata_matches(tokens & record_tags, stats)
     if tag_matches:
         candidate.tag_score += TAG_BONUS * len(tag_matches)
         candidate.reasons.append("tag")
 
-    entity_matches = tokens & record_entities
+    entity_matches = _distinctive_metadata_matches(tokens & record_entities, stats)
     if entity_matches:
         candidate.entity_score += ENTITY_BONUS * len(entity_matches)
         candidate.reasons.append("entity")

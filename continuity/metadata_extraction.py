@@ -73,6 +73,107 @@ def _normalize_tag(value: str) -> str:
     return re.sub(r"\s+", " ", value.strip().lower().replace("_", "-")).strip()
 
 
+_CAPITALIZED_STOPWORDS = frozenset(
+    {
+        "a",
+        "added",
+        "after",
+        "all",
+        "also",
+        "an",
+        "and",
+        "any",
+        "are",
+        "as",
+        "assumed",
+        "assumes",
+        "at",
+        "be",
+        "before",
+        "but",
+        "by",
+        "corrected",
+        "current",
+        "dec",
+        "default",
+        "did",
+        "do",
+        "each",
+        "every",
+        "existing",
+        "feb",
+        "final",
+        "first",
+        "for",
+        "from",
+        "general",
+        "has",
+        "have",
+        "hermes",
+        "if",
+        "in",
+        "initial",
+        "into",
+        "is",
+        "it",
+        "jan",
+        "jul",
+        "jun",
+        "last",
+        "main",
+        "mar",
+        "may",
+        "new",
+        "next",
+        "no",
+        "none",
+        "not",
+        "note",
+        "notes",
+        "nov",
+        "now",
+        "oct",
+        "of",
+        "old",
+        "on",
+        "only",
+        "or",
+        "other",
+        "over",
+        "pm",
+        "port",
+        "same",
+        "see",
+        "sep",
+        "sept",
+        "so",
+        "specific",
+        "status",
+        "that",
+        "the",
+        "then",
+        "there",
+        "these",
+        "those",
+        "this",
+        "to",
+        "type",
+        "under",
+        "update",
+        "use",
+        "used",
+        "user",
+        "users",
+        "using",
+        "when",
+        "where",
+        "while",
+        "with",
+        "yes",
+    }
+)
+
+
 def _capitalized_phrases(text: str) -> set[str]:
     # One to six capitalized/acronym/code-ish tokens.  This catches names like
     # "Blue Ridge Utility Van" without knowing anything about vehicles.
@@ -80,7 +181,15 @@ def _capitalized_phrases(text: str) -> set[str]:
         r"\b(?:[A-Z][A-Za-z0-9]*(?:[-'][A-Z]?[A-Za-z0-9]+)*|[A-Z]{2,})(?:\s+"
         r"(?:[A-Z][A-Za-z0-9]*(?:[-'][A-Z]?[A-Za-z0-9]+)*|[A-Z]{2,})){0,5}\b"
     )
-    ignored = {"User", "Hermes"}
     return {
-        match.group(0).strip() for match in pattern.finditer(text) if match.group(0) not in ignored
+        phrase
+        for match in pattern.finditer(text)
+        if (phrase := match.group(0).strip()) and not _is_ignored_capitalized_phrase(phrase)
     }
+
+
+def _is_ignored_capitalized_phrase(phrase: str) -> bool:
+    normalized = re.sub(r"\s+", " ", phrase.casefold()).strip()
+    if normalized in _CAPITALIZED_STOPWORDS:
+        return True
+    return all(part in _CAPITALIZED_STOPWORDS for part in normalized.split())

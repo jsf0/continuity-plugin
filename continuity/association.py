@@ -5,7 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .models import ContextRecord
-from .vocabulary import CorpusTermStats, normalize_phrase, tokenize_text, weighted_jaccard
+from .vocabulary import (
+    ANCHOR_MAX_DOCUMENT_FRACTION,
+    CorpusTermStats,
+    normalize_phrase,
+    tokenize_text,
+    weighted_jaccard,
+)
 
 ASSOCIATION_STRUCTURAL_TERMS = frozenset(
     {
@@ -142,7 +148,9 @@ def _anchor_quality(shared: set[str], stats: CorpusTermStats | None) -> float:
         return 1.0
     total = sum(stats.idf(term) for term in shared)
     distinctive = sum(
-        stats.idf(term) for term in shared if not stats.is_generic(term, max_document_fraction=0.2)
+        stats.idf(term)
+        for term in shared
+        if not stats.is_generic(term, max_document_fraction=ANCHOR_MAX_DOCUMENT_FRACTION)
     )
     return distinctive / total if total > 0 else 0.0
 

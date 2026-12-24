@@ -43,6 +43,17 @@ STRUCTURAL_GENERIC_TERMS = frozenset(
 )
 
 
+# Distinctive-anchor cutoff shared by expansion anchors, metadata scoring, and
+# association edge quality.  A term appearing in more than 20% of records is
+# treated as corpus-generic: it can still match lexically, but it must not
+# earn anchor/bonus credit on its own.
+ANCHOR_MAX_DOCUMENT_FRACTION = 0.2
+# Document-frequency genericity only becomes meaningful once the corpus is
+# large enough that a 20% share is many records.  Tiny fixtures must not turn
+# a legitimate two-of-seven phrase match into "generic".
+MIN_DOCUMENTS_FOR_FREQUENCY_GENERIC = 20
+
+
 @dataclass(frozen=True)
 class CorpusTermStats:
     """Document-frequency statistics over continuity records."""
@@ -120,6 +131,31 @@ def _record_terms(record: ContextRecord) -> set[str]:
         ]
     )
     return tokenize_text(text)
+
+
+def is_distinctive_anchor(
+    stats: CorpusTermStats | None,
+    term: str,
+    *,
+    max_document_fraction: float = ANCHOR_MAX_DOCUMENT_FRACTION,
+    min_documents: int = MIN_DOCUMENTS_FOR_FREQUENCY_GENERIC,
+) -> bool:
+    """Return whether a term can earn anchor/bonus credit.
+
+    Structural generic terms never qualify.  Document-frequency genericity is
+    applied only once the corpus has enough records for the fraction to be
+    meaningful; small corpora rely on structural genericity alone.
+    """
+
+    if not normalize_phrase(term) or normalize_phrase(term) in STRUCTURAL_GENERIC_TERMS:
+        return False
+    if stats is None:
+        return True
+    document_count = getattr(stats, "document_count", 0)
+    if isinstance(document_count, int) and document_count >= min_documents:
+        return not stats.is_generic(term, max_document_fraction=max_document_fraction)
+    # max_document_fraction=1.0 can only exclude structural generic terms.
+    return not stats.is_generic(term, max_document_fraction=1.0)
 
 
 def weighted_jaccard(left: set[str], right: set[str], stats: CorpusTermStats | None) -> float:

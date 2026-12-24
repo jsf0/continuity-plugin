@@ -7,7 +7,12 @@ from dataclasses import dataclass
 
 from .models import ContextRecord
 from .store import ContinuityStore
-from .vocabulary import CorpusTermStats, normalize_phrase, tokenize_text
+from .vocabulary import (
+    CorpusTermStats,
+    is_distinctive_anchor,
+    normalize_phrase,
+    tokenize_text,
+)
 
 
 @dataclass(frozen=True)
@@ -51,7 +56,11 @@ def propose_expansion_terms(
         len(normalized_query) <= 1 and next(iter(normalized_query), "") in {"now", "ok"}
     ):
         return []
-    strong_query_tokens = normalized_query - GENERIC_EXPANSION_ANCHOR_TOKENS
+    strong_query_tokens = {
+        token
+        for token in normalized_query - GENERIC_EXPANSION_ANCHOR_TOKENS
+        if is_distinctive_anchor(stats, token)
+    }
     if not strong_query_tokens:
         return []
 
@@ -83,6 +92,8 @@ GENERIC_EXPANSION_ANCHOR_TOKENS = frozenset(
         "uses",
         "using",
         "used",
+        "user",
+        "users",
         "handle",
         "make",
         "makes",
@@ -132,6 +143,11 @@ def _collect_record_terms(
                 or normalized in query_tokens
                 or stats.is_generic(normalized, max_document_fraction=0.6)
             ):
+                continue
+            # Do not re-propose a phrase built only from tokens already in the
+            # query: it is redundant and would double-count the same match.
+            phrase_tokens = tokenize_text(normalized)
+            if phrase_tokens and phrase_tokens <= query_tokens:
                 continue
             # Require the strong query anchor in structured metadata, not merely
             # in prose. A generic tag such as "use" must not harvest unrelated
