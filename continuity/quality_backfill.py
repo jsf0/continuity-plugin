@@ -10,6 +10,9 @@ from typing import Any
 from .record_quality import enrich_record_metadata
 from .store import ContinuityStore
 
+# Non-assessment quality metadata that must survive quality recomputation.
+QUALITY_PROVENANCE_KEYS = frozenset({"tag_enrichment"})
+
 
 @dataclass(frozen=True)
 class QualityBackfillReport:
@@ -64,7 +67,7 @@ def build_quality_backfill_report(
         persisted_warnings = _quality_warnings(persisted_quality)
         recomputed_review_required = bool(recomputed_quality.get("review_required"))
         persisted_review_required = bool(persisted_quality.get("review_required"))
-        quality_differs = recomputed_quality != persisted_quality
+        quality_differs = recomputed_quality != _without_provenance(persisted_quality)
         if quality_differs:
             drift_count += 1
         if recomputed_warnings:
@@ -137,8 +140,12 @@ def apply_quality_backfill(
         _enriched, assessment = enrich_record_metadata(record)
         recomputed_quality = _normalized_quality(assessment.to_dict())
         persisted_quality = _normalized_quality(record.quality or {})
-        if recomputed_quality != persisted_quality:
-            changed.append((record.id, recomputed_quality))
+        if recomputed_quality != _without_provenance(persisted_quality):
+            merged_quality = dict(recomputed_quality)
+            for key in QUALITY_PROVENANCE_KEYS:
+                if key in persisted_quality:
+                    merged_quality[key] = persisted_quality[key]
+            changed.append((record.id, merged_quality))
         if limit is not None and len(changed) >= limit:
             break
 
@@ -170,3 +177,7 @@ def _quality_warnings(quality: dict[str, Any]) -> list[str]:
 
 def _normalized_quality(quality: dict[str, Any]) -> dict[str, Any]:
     return json.loads(json.dumps(quality, sort_keys=True))
+
+
+def _without_provenance(quality: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in quality.items() if key not in QUALITY_PROVENANCE_KEYS}

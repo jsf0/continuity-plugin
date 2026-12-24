@@ -130,7 +130,15 @@ CONTINUITY_ADD_SCHEMA: dict[str, object] = {
                 "type": "string",
                 "description": "Optional profile scope.",
             },
-            "tags": {"type": "array", "items": {"type": "string"}},
+            "tags": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": (
+                    "Optional retrieval tags. Include 1-3 likely future query terms or "
+                    "synonyms (e.g. religion/faith for a religious affiliation), not just "
+                    "words from the title."
+                ),
+            },
             "entities": {"type": "array", "items": {"type": "string"}},
             "sources": {"type": "array", "items": {"type": "object"}},
             "confidence": {"type": "number"},

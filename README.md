@@ -247,6 +247,30 @@ memory:
 
 See [`docs/INSTALL.md`](docs/INSTALL.md) for detailed install, upgrade, rollback, uninstall, and troubleshooting steps. See [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) for all configuration options.
 
+### Optional LLM retrieval-tag enrichment
+
+`continuity_add` guidance asks the main model to include 1–3 tags in likely future
+query vocabulary (for example `religion`, `faith` for a religious affiliation).
+For existing or mirrored records, an opt-in batch pass asks the main chat model
+for the same kind of tags:
+
+```bash
+# Preview suggestions without changing the database:
+uv run continuity-enrich-tags --ids mirror_user_63672b3a47dcf582 --dry-run
+
+# Enrich the 25 newest pending records (one model call per batch):
+uv run continuity-enrich-tags --limit 25 --batch-size 25
+```
+
+The endpoint/model/key resolve from the active Hermes config (`model.provider`
+and `providers.<provider>`) and `$HERMES_HOME/.env`, or can be overridden with
+`--endpoint`, `--model`, and `--key-env`. Accepted tags are normalized, capped at
+three per record, rejected when generic/existing/unsafe, and stored with
+provenance under `quality.tag_enrichment` (`source`, `model`, `run_at`,
+`tags_added`). Records already carrying that provenance are skipped unless
+`--include-enriched` is passed. The provider itself remains LLM-free; run the
+pass manually or from a scheduled Hermes job.
+
 ## Development
 
 ```bash

@@ -12,10 +12,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_versions_dependencies_and_provider_entry_point_are_aligned() -> None:
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    assert pyproject["project"]["version"] == "0.4.1"
+    assert pyproject["project"]["version"] == "0.5.0"
     for manifest in (ROOT / "plugin.yaml", ROOT / "continuity" / "plugin.yaml"):
         text = manifest.read_text()
-        assert re.search(r"^version: 0\.4\.1$", text, re.MULTILINE)
+        assert re.search(r"^version: 0\.5\.0$", text, re.MULTILINE)
         assert "python_dependencies" not in text
     entry_points = pyproject["project"]["entry-points"]["hermes_agent.memory_providers"]
     assert entry_points["continuity"] == "continuity:register"

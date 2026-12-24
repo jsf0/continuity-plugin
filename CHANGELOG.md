@@ -5,6 +5,22 @@ All notable changes to Hermes Continuity Memory are documented here.
 This project uses pre-1.0 semantic versioning. Minor versions may change plugin
 behavior while the provider API is still stabilizing.
 
+## 0.5.0 — 2026-12-24
+
+### Added
+
+- Continuity system guidance and the `continuity_add` schema now encourage 1–3
+  retrieval tags in likely future query vocabulary (synonyms/category words such
+  as `religion`/`faith` for a religious affiliation), not just title words.
+- Opt-in LLM tag enrichment: `continuity.tag_enrichment` plus the
+  `continuity-enrich-tags` console script and `scripts/enrich-tags.py`. The pass
+  selects pending active records newest-first (or explicit ids), sends bounded
+  batches to the configured main chat model, validates/normalizes at most three
+  tags per record, rejects existing/generic/unsafe tags, and stores accepted tags
+  with provenance under `quality.tag_enrichment`. Dry-run, limits, batch size,
+  trust-level/kind filters, and explicit ids are supported. Quality backfill now
+  preserves this provenance and ignores it for drift comparison.
+
 ## 0.4.1 — 2026-12-24
 
 ### Fixed
