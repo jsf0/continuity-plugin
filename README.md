@@ -267,9 +267,11 @@ and `providers.<provider>`) and `$HERMES_HOME/.env`, or can be overridden with
 `--endpoint`, `--model`, and `--key-env`. Accepted tags are normalized, capped at
 three per record, rejected when generic/existing/unsafe, and stored with
 provenance under `quality.tag_enrichment` (`source`, `model`, `run_at`,
-`tags_added`). Records already carrying that provenance are skipped unless
-`--include-enriched` is passed. The provider itself remains LLM-free; run the
-pass manually or from a scheduled Hermes job.
+`tags_added`). Any suggested tag whose projected share of active records would
+exceed 20% is dropped (disable with `--no-frequency-guard`). Records already
+carrying that provenance are skipped unless `--include-enriched` is passed. The
+provider itself remains LLM-free; run the pass manually or from a scheduled
+Hermes job.
 
 ## Development
 

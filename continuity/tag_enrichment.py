@@ -15,6 +15,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 from pathlib import Path
@@ -24,7 +25,11 @@ from .models import ALLOWED_KINDS, ContextRecord, utc_now
 from .record_quality import enrich_record_metadata
 from .security import is_safe_memory_text
 from .store import ContinuityStore
-from .vocabulary import STRUCTURAL_GENERIC_TERMS
+from .vocabulary import (
+    ANCHOR_MAX_DOCUMENT_FRACTION,
+    MIN_DOCUMENTS_FOR_FREQUENCY_GENERIC,
+    STRUCTURAL_GENERIC_TERMS,
+)
 
 TAG_ENRICHMENT_SOURCE = "llm_tag_enrichment"
 DEFAULT_MAX_TAGS = 3
@@ -258,6 +263,65 @@ def select_pending_records(
     return records
 
 
+def filter_corpus_generic_suggestions(
+    store: ContinuityStore,
+    suggestions: dict[str, list[str]],
+    *,
+    max_document_fraction: float = ANCHOR_MAX_DOCUMENT_FRACTION,
+    min_documents: int = MIN_DOCUMENTS_FOR_FREQUENCY_GENERIC,
+) -> tuple[dict[str, list[str]], list[dict[str, object]]]:
+    """Reject suggestions that would make a tag corpus-generic.
+
+    Uses the same distinctiveness rule as retrieval scoring: a tag present in
+    more than ``max_document_fraction`` of active records after this pass earns
+    no anchor credit, so adding it would only bloat FTS.  The frequency check is
+    skipped for tiny corpora where the fraction is not meaningful.
+    """
+
+    active_records = store.list_active_records()
+    if not suggestions or len(active_records) < min_documents:
+        return suggestions, []
+    existing_counts: Counter[str] = Counter()
+    active_ids: set[str] = set()
+    for record in active_records:
+        active_ids.add(record.id)
+        for tag in {_tag_key(tag) for tag in record.tags}:
+            existing_counts[tag] += 1
+    proposed_counts: Counter[str] = Counter()
+    for record_id, tags in suggestions.items():
+        if record_id not in active_ids:
+            continue
+        for tag in set(tags):
+            proposed_counts[tag] += 1
+    rejected_tags: set[str] = set()
+    rejected: list[dict[str, object]] = []
+    total = len(active_records)
+    for tag, suggested in proposed_counts.items():
+        existing = existing_counts.get(tag, 0)
+        projected = existing + suggested
+        fraction = projected / total
+        if fraction > max_document_fraction:
+            rejected_tags.add(tag)
+            rejected.append(
+                {
+                    "tag": tag,
+                    "existing_records": existing,
+                    "suggested_records": suggested,
+                    "projected_records": projected,
+                    "projected_fraction": round(fraction, 4),
+                }
+            )
+    if not rejected_tags:
+        return suggestions, []
+    filtered: dict[str, list[str]] = {}
+    for record_id, tags in suggestions.items():
+        kept = [tag for tag in tags if tag not in rejected_tags]
+        if kept:
+            filtered[record_id] = kept
+    rejected.sort(key=lambda item: (-int(item["projected_records"]), str(item["tag"])))
+    return filtered, rejected
+
+
 def apply_tag_suggestions(
     store: ContinuityStore,
     suggestions: dict[str, list[str]],
@@ -321,6 +385,7 @@ def run_tag_enrichment(
     trust_levels: Iterable[str] | None = None,
     kinds: Iterable[str] | None = None,
     dry_run: bool = False,
+    max_tag_document_fraction: float = ANCHOR_MAX_DOCUMENT_FRACTION,
 ) -> dict[str, object]:
     """Run one batched enrichment pass and return a compact JSON-ready summary."""
 
@@ -333,8 +398,8 @@ def run_tag_enrichment(
         trust_levels=trust_levels,
         kinds=kinds,
     )
-    applied: list[dict[str, object]] = []
-    batches: list[dict[str, object]] = []
+    collected: dict[str, list[str]] = {}
+    batch_record_ids: list[list[str]] = []
     step = max(1, int(batch_size))
     for start in range(0, len(records), step):
         batch = records[start : start + step]
@@ -343,21 +408,29 @@ def run_tag_enrichment(
             parse_llm_json_response(raw_response) if isinstance(raw_response, str) else raw_response
         )
         suggestions = validate_tag_suggestions(parsed, batch, max_tags=max_tags)
-        batch_applied = apply_tag_suggestions(
-            store,
-            suggestions,
-            model=model,
-            run_at=run_at,
-            dry_run=dry_run,
-        )
-        applied.extend(batch_applied)
-        batches.append(
-            {
-                "record_ids": [record.id for record in batch],
-                "suggested_records": len(suggestions),
-                "applied_records": len(batch_applied),
-            }
-        )
+        collected.update(suggestions)
+        batch_record_ids.append([record.id for record in batch])
+    filtered_suggestions, frequency_filtered_tags = filter_corpus_generic_suggestions(
+        store,
+        collected,
+        max_document_fraction=max_tag_document_fraction,
+    )
+    applied = apply_tag_suggestions(
+        store,
+        filtered_suggestions,
+        model=model,
+        run_at=run_at,
+        dry_run=dry_run,
+    )
+    applied_ids = {str(row["id"]) for row in applied}
+    batches = [
+        {
+            "record_ids": record_ids,
+            "suggested_records": sum(1 for record_id in record_ids if record_id in collected),
+            "applied_records": sum(1 for record_id in record_ids if record_id in applied_ids),
+        }
+        for record_ids in batch_record_ids
+    ]
     if not dry_run and records:
         store.set_state("tag_enrichment:last_run_at", run_at)
         store.set_state("tag_enrichment:last_model", model)
@@ -368,6 +441,7 @@ def run_tag_enrichment(
                     "selected_count": len(records),
                     "applied_count": len(applied),
                     "batch_count": len(batches),
+                    "frequency_filtered_tag_count": len(frequency_filtered_tags),
                 },
                 sort_keys=True,
             ),
@@ -380,6 +454,7 @@ def run_tag_enrichment(
         "applied_count": len(applied),
         "batch_count": len(batches),
         "batches": batches,
+        "frequency_filtered_tags": frequency_filtered_tags,
         "records": applied,
     }
 
@@ -475,6 +550,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trust-level", action="append", dest="trust_levels")
     parser.add_argument("--kind", action="append", dest="kinds")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--max-tag-document-fraction",
+        type=float,
+        default=ANCHOR_MAX_DOCUMENT_FRACTION,
+        help=(
+            "Reject suggested tags whose projected share of active records would "
+            "exceed this fraction (default 0.20)."
+        ),
+    )
+    parser.add_argument(
+        "--no-frequency-guard",
+        action="store_true",
+        help="Disable the corpus-generic tag frequency guard.",
+    )
     parser.add_argument("--endpoint", help="OpenAI-compatible chat completions endpoint.")
     parser.add_argument("--model", help="Model id for tag suggestions.")
     parser.add_argument("--key-env", help="Environment variable holding the API key.")
@@ -517,6 +606,9 @@ def main(argv: list[str] | None = None) -> int:
         trust_levels=args.trust_levels,
         kinds=args.kinds,
         dry_run=args.dry_run,
+        max_tag_document_fraction=(
+            1.0 if args.no_frequency_guard else args.max_tag_document_fraction
+        ),
     )
     summary["db"] = str(db_path)
     summary["endpoint"] = settings["endpoint"]

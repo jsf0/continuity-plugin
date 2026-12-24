@@ -5,6 +5,16 @@ All notable changes to Hermes Continuity Memory are documented here.
 This project uses pre-1.0 semantic versioning. Minor versions may change plugin
 behavior while the provider API is still stabilizing.
 
+## 0.5.1 — 2026-12-24
+
+### Added
+
+- Tag enrichment now applies a corpus-frequency guard: suggested tags whose
+  projected share of active records would exceed 20% are dropped (matching the
+  retrieval distinctiveness rule; skipped for corpora under 20 records). The
+  summary reports `frequency_filtered_tags`, and `--no-frequency-guard` /
+  `--max-tag-document-fraction` allow overriding it.
+
 ## 0.5.0 — 2026-12-24
 
 ### Added

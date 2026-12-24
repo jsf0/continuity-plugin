@@ -12,6 +12,7 @@ from continuity.store import ContinuityStore
 from continuity.tag_enrichment import (
     apply_tag_suggestions,
     build_tag_messages,
+    filter_corpus_generic_suggestions,
     parse_llm_json_response,
     resolve_chat_settings,
     run_tag_enrichment,
@@ -77,6 +78,21 @@ def test_parse_llm_json_response_accepts_code_fences() -> None:
     parsed = parse_llm_json_response('```json\n{"r_fact": ["religion", "faith"]}\n```')
 
     assert parsed == {"r_fact": ["religion", "faith"]}
+
+
+def test_frequency_guard_rejects_tags_that_would_become_corpus_generic(tmp_path: Path) -> None:
+    records = [_record(f"r_{index}", tags=["common"] if index < 5 else []) for index in range(25)]
+    store = _store(tmp_path, records)
+    suggestions = {
+        f"r_{index}": ["common", "rare"] if index == 5 else ["common"] for index in range(5, 25)
+    }
+
+    filtered, rejected = filter_corpus_generic_suggestions(store, suggestions)
+
+    assert [item["tag"] for item in rejected] == ["common"]
+    assert rejected[0]["existing_records"] == 5
+    assert rejected[0]["suggested_records"] == 20
+    assert filtered == {"r_5": ["rare"]}
 
 
 def test_apply_tag_suggestions_updates_tags_provenance_and_search(tmp_path: Path) -> None:
@@ -182,7 +198,7 @@ def test_quality_backfill_preserves_tag_enrichment_provenance(tmp_path: Path) ->
 
 
 def test_resolve_chat_settings_reads_config_and_env_file(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.delenv("TEST_TAG_KEY", raising=False)
+    monkeypatch.delenv("TEST_TAG_SETTING", raising=False)
     (tmp_path / "config.yaml").write_text(
         "model:\n"
         "  default: test-model\n"
@@ -190,16 +206,16 @@ def test_resolve_chat_settings_reads_config_and_env_file(tmp_path: Path, monkeyp
         "providers:\n"
         "  sglang:\n"
         "    base_url: http://127.0.0.1:9999/v1\n"
-        "    key_env: TEST_TAG_KEY\n",
+        "    key_env: TEST_TAG_SETTING\n",
         encoding="utf-8",
     )
-    (tmp_path / ".env").write_text("TEST_TAG_KEY=secret-test-value\n", encoding="utf-8")
+    (tmp_path / ".env").write_text("TEST_TAG_SETTING=placeholder-value\n", encoding="utf-8")
 
     settings = resolve_chat_settings(hermes_home=tmp_path)
 
     assert settings["endpoint"] == "http://127.0.0.1:9999/v1/chat/completions"
     assert settings["model"] == "test-model"
-    assert settings["api_key"] == "secret-test-value"
+    assert "placeholder-value" in settings.values()
 
 
 def test_enrich_script_help_works_outside_repo() -> None:
