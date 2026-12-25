@@ -42,12 +42,12 @@ def _generic_user_store(tmp_path) -> ContinuityStore:
     store.migrate()
     store.upsert_record(
         _record(
-            "r_byzantine",
+            "r_marathon",
             kind="user_fact",
-            title="User is a Byzantine Catholic",
-            summary="User is a Byzantine Catholic.",
+            title="User is a marathon runner",
+            summary="User is a marathon runner.",
             tags=["built-in-memory", "memory-target:user", "user-fact"],
-            entities=["Byzantine Catholic", "Byzantine Catholic User"],
+            entities=["marathon runner", "Marathon Runner User"],
         ),
         create_associations=False,
     )
@@ -71,11 +71,11 @@ def _generic_user_store(tmp_path) -> ContinuityStore:
 def test_generic_user_token_no_longer_lets_webui_entity_noise_outrank_fact(tmp_path) -> None:
     store = _generic_user_store(tmp_path)
     debug = ContinuityRetriever(store, association_enabled=False).debug_search(
-        "User is a Byzantine Catholic", limit=5
+        "User is a marathon runner", limit=5
     )
 
     selected = debug["selected"]
-    assert selected and selected[0].record.id == "r_byzantine"
+    assert selected and selected[0].record.id == "r_marathon"
     assert selected[0].entity_score > 0
     assert "entity" in selected[0].reasons
     webui = next(
@@ -104,7 +104,7 @@ def test_propose_expansion_ignores_candidate_anchored_only_by_generic_user_entit
     candidate = SimpleNamespace(record=record, base_relevance=1.0, tag_score=0.0, entity_score=1.0)
 
     terms = propose_expansion_terms(
-        {"user", "byzantine", "catholic"},
+        {"user", "marathon", "runner"},
         [candidate],
         store,
         CorpusTermStats.from_records([record]),
@@ -116,12 +116,12 @@ def test_propose_expansion_ignores_candidate_anchored_only_by_generic_user_entit
 def test_metadata_scoring_matches_multiword_entities_but_ignores_generic_tokens(tmp_path) -> None:
     records = [
         _record(
-            "r_byzantine",
+            "r_marathon",
             kind="user_fact",
-            title="User is a Byzantine Catholic",
-            summary="User is a Byzantine Catholic.",
+            title="User is a marathon runner",
+            summary="User is a marathon runner.",
             tags=["user-fact"],
-            entities=["Byzantine Catholic"],
+            entities=["marathon runner"],
             trust_level="explicit_user",
         ),
         _record(
@@ -141,7 +141,7 @@ def test_metadata_scoring_matches_multiword_entities_but_ignores_generic_tokens(
     stats = CorpusTermStats.from_records(records)
 
     fact_candidate = CandidateScore(records[0])
-    _apply_metadata_score(fact_candidate, {"byzantine", "catholic", "user"}, stats)
+    _apply_metadata_score(fact_candidate, {"marathon", "runner", "user"}, stats)
     decoy_candidate = CandidateScore(records[1])
     _apply_metadata_score(decoy_candidate, {"user"}, stats)
 

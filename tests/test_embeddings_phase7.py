@@ -45,7 +45,7 @@ def test_sqlite_hash_backend_persists_vectors(tmp_path: Path) -> None:
         title="delegate_task timeout",
         summary="delegate_task can time out after 300s with api_calls:0.",
         tags=["delegate_task", "timeout"],
-        scope_project="guard-proxy",
+        scope_project="acme-proxy",
     )
     store.upsert_record(record)
     backend = SQLiteHashVectorBackend(store)

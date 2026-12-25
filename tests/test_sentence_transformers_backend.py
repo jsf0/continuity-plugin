@@ -30,9 +30,9 @@ class FakeSentenceTransformer:
         vectors = []
         for text in texts:
             lowered = text.lower()
-            if "raptor" in lowered or "tow" in lowered or "trailerable" in lowered:
+            if "van" in lowered or "tow" in lowered or "trailerable" in lowered:
                 vectors.append(FakeVector([1.0, 0.0]))
-            elif "guard-proxy" in lowered:
+            elif "acme-proxy" in lowered:
                 vectors.append(FakeVector([0.0, 1.0]))
             else:
                 vectors.append(FakeVector([0.0, 0.0]))
@@ -47,27 +47,27 @@ def test_sentence_transformers_backend_indexes_and_searches_with_mock(
     monkeypatch.setitem(sys.modules, "sentence_transformers", fake_module)
     store = ContinuityStore(tmp_path / "continuity.db")
     store.migrate()
-    raptor = ContextRecord.new(
-        id="raptor",
+    van = ContextRecord.new(
+        id="van",
         kind="user_preference",
         title="Tow vehicle",
-        summary="User has a 2018 Ford Raptor and can store a trailerable boat.",
+        summary="User has a 2019 Cedar Ridge Utility Van and can store a trailerable camper.",
     )
     guard = ContextRecord.new(
         id="guard",
         kind="project_convention",
-        title="guard-proxy status",
-        summary="guard-proxy current status and Rust proxy details.",
+        title="acme-proxy status",
+        summary="acme-proxy current status and Rust proxy details.",
     )
-    store.upsert_record(raptor)
+    store.upsert_record(van)
     store.upsert_record(guard)
     backend = SentenceTransformersVectorBackend(store, model="fake-model")
 
     assert backend.is_available() is True
-    backend.upsert(raptor.id, raptor.embedding_text or "")
+    backend.upsert(van.id, van.embedding_text or "")
     backend.upsert(guard.id, guard.embedding_text or "")
 
     hits = backend.search("what can i tow with my setup?", limit=2)
 
-    assert hits[0].record_id == "raptor"
+    assert hits[0].record_id == "van"
     assert store.count_vectors(model="fake-model") == 2

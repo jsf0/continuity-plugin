@@ -7,7 +7,7 @@ from continuity import ContinuityProvider
 
 
 def test_vector_config_enables_provider_indexing_and_search(tmp_path: Path, monkeypatch) -> None:
-    project_dir = tmp_path / "guard-proxy"
+    project_dir = tmp_path / "acme-proxy"
     project_dir.mkdir()
     monkeypatch.setenv("TERMINAL_CWD", str(project_dir))
     provider = ContinuityProvider()
@@ -28,7 +28,7 @@ def test_vector_config_enables_provider_indexing_and_search(tmp_path: Path, monk
                 "kind": "lesson_learned",
                 "title": "delegate_task timeout",
                 "summary": "delegate_task can time out after 300s with api_calls:0.",
-                "scope_project": "guard-proxy",
+                "scope_project": "acme-proxy",
                 "tags": ["delegate_task", "timeout"],
             },
         )
@@ -44,7 +44,7 @@ def test_vector_config_enables_provider_indexing_and_search(tmp_path: Path, monk
     search_payload = json.loads(
         provider.handle_tool_call(
             "continuity_search",
-            {"query": "subagent hung", "scope_project": "guard-proxy", "limit": 3},
+            {"query": "subagent hung", "scope_project": "acme-proxy", "limit": 3},
         )
     )
     assert search_payload["success"] is True

@@ -63,12 +63,12 @@ def _car_record() -> ContextRecord:
     # reachable through vector similarity on an ownership-style query.
     return ContextRecord.from_dict(
         {
-            "id": "r_wrx",
+            "id": "r_ranger",
             "kind": "user_preference",
-            "title": "Now owns 2021 Subaru WRX STI",
-            "summary": "Traded the Raptor for a 2021 Subaru WRX STI (EJ257 turbo).",
+            "title": "Now owns 2021 Alder Ridge Ranger",
+            "summary": "Traded the old pickup for a 2021 Alder Ridge Ranger (2.5L turbo).",
             "tags": ["vehicle"],
-            "entities": ["Subaru WRX STI", "EJ257"],
+            "entities": ["Alder Ridge Ranger", "2.5L turbo"],
             "confidence": 0.9,
             "importance": 0.8,
         }
@@ -80,12 +80,12 @@ def test_ownership_query_offers_semantic_candidate(tmp_path: Path) -> None:
     # vector_score = 0.7 * 3.0 = 2.1: below the strict 2.75 vector-only gate,
     # but raw cosine 0.7 >= the 0.46 tier floor -> offered as semantic candidate.
     retriever = ContinuityRetriever(
-        store, vector_backend=StubVectorBackend([VectorHit("r_wrx", 0.7)])
+        store, vector_backend=StubVectorBackend([VectorHit("r_ranger", 0.7)])
     )
 
     hits = retriever.search("What car do I drive?", limit=3)
 
-    assert [hit.record.id for hit in hits] == ["r_wrx"]
+    assert [hit.record.id for hit in hits] == ["r_ranger"]
     assert "semantic_candidate" in hits[0].reasons
     assert hits[0].retrieval_role == "semantic_candidate"
 
@@ -95,7 +95,7 @@ def test_ownership_rescue_requires_personal_kind(tmp_path: Path) -> None:
         {
             "id": "r_proj",
             "kind": "project_convention",
-            "scope_project": "guard-proxy",
+            "scope_project": "acme-proxy",
             "title": "Deploy workflow uses racadm and SUM",
             "summary": "Firmware tooling conventions for the fleet.",
             "tags": ["firmware"],
@@ -118,7 +118,7 @@ def test_tier_floor_still_rejects_weak_vectors(tmp_path: Path) -> None:
     store = _store_with(tmp_path, [_car_record()])
     # vector_score = 0.3 * 3.0 = 0.9: raw cosine 0.3 < the 0.46 tier floor.
     retriever = ContinuityRetriever(
-        store, vector_backend=StubVectorBackend([VectorHit("r_wrx", 0.3)])
+        store, vector_backend=StubVectorBackend([VectorHit("r_ranger", 0.3)])
     )
 
     hits = retriever.search("What car do I drive?", limit=3)
@@ -136,7 +136,7 @@ def test_procedural_handle_query_reaches_project_records(tmp_path: Path) -> None
         {
             "id": "r_fwctl",
             "kind": "active_project_state",
-            "scope_project": "firmware-omni-controller",
+            "scope_project": "fleet-updater",
             "title": "Firmware update controller design v1",
             "summary": "Multi-vendor firmware controller: racadm, SUM, Redfish drivers.",
             "tags": ["firmware", "dell"],
@@ -219,18 +219,18 @@ def test_expansion_still_harvests_from_strongly_anchored_candidates(tmp_path: Pa
 
 
 def test_possessive_query_offers_semantic_candidate(tmp_path: Path) -> None:
-    # Live failure (Nov 5 2026 autocross session): "what maintenance do I
+    # Live failure (Nov 5 2026 vehicle session): "what maintenance do I
     # need for my car" has NO ownership verb, no possession trigger needed
     # under the tier — the vector-only match above the floor is offered for
     # ANY query shape. That is the whole point: no pattern rules.
     store = _store_with(tmp_path, [_car_record()])
     retriever = ContinuityRetriever(
-        store, vector_backend=StubVectorBackend([VectorHit("r_wrx", 0.7)])
+        store, vector_backend=StubVectorBackend([VectorHit("r_ranger", 0.7)])
     )
 
     hits = retriever.search("what maintenance do I need for my car", limit=3)
 
-    assert [hit.record.id for hit in hits] == ["r_wrx"]
+    assert [hit.record.id for hit in hits] == ["r_ranger"]
     assert "semantic_candidate" in hits[0].reasons
 
 
@@ -241,7 +241,7 @@ def test_possessive_rescue_still_requires_personal_kind_and_floor(
     # Below the half-threshold floor: possession alone must not admit
     # semantically weak hits.
     retriever = ContinuityRetriever(
-        store, vector_backend=StubVectorBackend([VectorHit("r_wrx", 0.3)])
+        store, vector_backend=StubVectorBackend([VectorHit("r_ranger", 0.3)])
     )
     hits = retriever.search("what maintenance do I need for my car", limit=3)
     assert not any("ownership_query_vector_rescue" in hit.reasons for hit in hits)
@@ -252,8 +252,8 @@ def test_non_possessive_query_also_gets_the_offer(tmp_path: Path) -> None:
     # vector-only match is offered. The consuming model disposes.
     store = _store_with(tmp_path, [_car_record()])
     retriever = ContinuityRetriever(
-        store, vector_backend=StubVectorBackend([VectorHit("r_wrx", 0.7)])
+        store, vector_backend=StubVectorBackend([VectorHit("r_ranger", 0.7)])
     )
     hits = retriever.search("what should I do about upgrades", limit=3)
-    assert hits and hits[0].record.id == "r_wrx"
+    assert hits and hits[0].record.id == "r_ranger"
     assert "semantic_candidate" in hits[0].reasons

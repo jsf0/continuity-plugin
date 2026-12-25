@@ -30,13 +30,13 @@ def store(tmp_path):
     s.migrate()
     s.upsert_record(
         _record(
-            "r_wrx_oil",
+            "r_ranger_oil",
             "user_preference",
-            "Now owns 2021 Subaru WRX STI",
+            "Now owns 2021 Alder Ridge Ranger",
             "OEM engine oil spec: 5W-30 full synthetic, ILSAC GF-6/API SP Resource "
             "Conserving; capacity ~4.9 US qt with filter; interval 3,000-3,750 mi "
             "due to small sump plus turbo.",
-            "Traded in the Raptor for a 2021 WRX STI (EJ257 2.5L turbo); oil "
+            "Traded in the old pickup for a 2021 Alder Ridge Ranger (2.5L turbo); oil "
             "changes use 5W-30, 5W-40 synthetic acceptable substitute.",
         )
     )
@@ -45,7 +45,7 @@ def store(tmp_path):
             "r_continuity_fixnote",
             "environment_fact",
             "Continuity v0.1.4: FTS-anchor reranker bypass, graph reranker respect",
-            "Fixes oil-eval records dying at the reranker for 'what oil should I use' "
+            "Fixes vehicle-maintenance records dying at the reranker for 'what oil should I use' "
             "queries; live-verified the oil record now selected on 'what oil should I "
             "use'. Graph neighbors respect the reranker; IDF-weighted text anchors.",
         )
@@ -67,7 +67,7 @@ def test_echo_quoting_note_demoted_below_real_answer(store):
     hits = retriever.search("what oil should I use", limit=3)
 
     ids = [h.record.id for h in hits]
-    assert ids[0] == "r_wrx_oil"
+    assert ids[0] == "r_ranger_oil"
     assert "r_continuity_fixnote" not in ids[:1]
 
     debug = retriever.debug_search("what oil should I use", limit=3)

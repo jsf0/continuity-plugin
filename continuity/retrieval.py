@@ -1344,7 +1344,7 @@ def _reranker_rejection_overridden_by_strong_fts(candidate: CandidateScore) -> b
     """Preserve strong lexical matches when a generic reranker underscores them.
 
     Local cross-encoders often under-score terse, metadata-style records that
-    genuinely answer a query (observed: an oil-eval record for the EJ257
+    genuinely answer a query (observed: a vehicle-maintenance record
     scored 0.0027 for an oil question while a record that merely quoted the
     query verbs scored 0.896).  A top-quality bm25 match is direct evidence
     the record answers the query lexically, so keep it despite a cold
@@ -1601,7 +1601,7 @@ def _self_referential_echo(
 def _metadata_value_tokens(values: list[str]) -> set[str]:
     """Return whole normalized values plus their component query tokens.
 
-    Entities are usually multi-word phrases ("Byzantine Catholic"), while query
+    Entities are usually multi-word phrases ("marathon runner"), while query
     tokens are single words.  Matching whole phrases only silently ignores
     every multi-word entity, so include both forms.
     """

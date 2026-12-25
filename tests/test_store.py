@@ -10,7 +10,7 @@ def make_record(record_id: str = "r1", summary: str = "delegate_task timeout") -
     return ContextRecord.new(
         id=record_id,
         kind="lesson_learned",
-        scope_project="guard-proxy",
+        scope_project="acme-proxy",
         title="Delegate timeout",
         summary=summary,
         tags=["delegate_task", "timeout"],
@@ -70,7 +70,7 @@ def test_fts_search_finds_summary_tags_and_entities(tmp_path: Path) -> None:
 
     assert [hit.record.id for hit in store.fts_search("delegate_task", limit=5)] == ["r1"]
     assert [hit.record.id for hit in store.fts_search("api_calls", limit=5)] == ["r1"]
-    assert store.fts_search("llama-server", limit=5) == []
+    assert store.fts_search("model-server", limit=5) == []
 
 
 def test_store_round_trips_record_quality_metadata(tmp_path: Path) -> None:

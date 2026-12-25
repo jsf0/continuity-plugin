@@ -407,10 +407,10 @@ def test_facet_gate_can_be_disabled_for_diagnostics(tmp_path: Path) -> None:
         tmp_path,
         _record(
             "hardware_framework_context",
-            "Framework Desktop hardware setup",
-            "User owns Framework Desktop hardware with replaceable modules.",
+            "Atlas Mini Workstation hardware setup",
+            "User owns Atlas Mini Workstation hardware with replaceable modules.",
             tags=["framework", "desktop", "hardware"],
-            entities=["Framework Desktop"],
+            entities=["Atlas Mini Workstation"],
             kind="lesson_learned",
         ),
         _record(

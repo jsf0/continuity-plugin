@@ -24,7 +24,7 @@ def test_context_record_round_trips_dict_with_defaults() -> None:
         kind="lesson_learned",
         title="Delegate timeout",
         summary="delegate_task can timeout before child API calls.",
-        scope_project="guard-proxy",
+        scope_project="acme-proxy",
         tags=["delegate_task", "timeout"],
         entities=["api_calls:0"],
         sources=[SourceRef(type="session", id="s1", range="turns 1-2")],
@@ -37,7 +37,7 @@ def test_context_record_round_trips_dict_with_defaults() -> None:
     assert restored == record
     assert restored.trust_level == "session_extracted"
     assert "kind: lesson_learned" in restored.embedding_text
-    assert "project: guard-proxy" in restored.embedding_text
+    assert "project: acme-proxy" in restored.embedding_text
     assert "title: Delegate timeout" in restored.embedding_text
 
 

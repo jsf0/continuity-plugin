@@ -190,12 +190,12 @@ def test_reranker_failure_falls_back_to_lexical_hits(tmp_path: Path) -> None:
 def test_joined_and_split_identifier_forms_are_retrievable(tmp_path: Path) -> None:
     store = _store(
         tmp_path,
-        [_record("guard", "guard-proxy", "guard-proxy current status")],
+        [_record("acme_proxy", "acme-proxy", "acme-proxy current status")],
     )
     retriever = ContinuityRetriever(store)
 
-    split_hits = retriever.search("guard proxy", limit=3)
-    joined_hits = retriever.search("guardproxy", limit=3)
+    split_hits = retriever.search("acme proxy", limit=3)
+    joined_hits = retriever.search("acmeproxy", limit=3)
 
-    assert any(hit.record.id == "guard" for hit in split_hits)
-    assert any(hit.record.id == "guard" for hit in joined_hits)
+    assert any(hit.record.id == "acme_proxy" for hit in split_hits)
+    assert any(hit.record.id == "acme_proxy" for hit in joined_hits)

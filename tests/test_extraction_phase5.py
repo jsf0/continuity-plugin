@@ -12,9 +12,9 @@ def test_extracts_lesson_decision_and_preference_from_meaningful_session() -> No
                 "role": "assistant",
                 "content": "Lesson learned: delegate_task can timeout with api_calls:0 after 300s.",
             },
-            {"role": "assistant", "content": "Decision: do not add auth layer to guard-proxy."},
+            {"role": "assistant", "content": "Decision: do not add auth layer to acme-proxy."},
         ],
-        scope_project="guard-proxy",
+        scope_project="acme-proxy",
     )
 
     kinds = {record.kind for record in records}
@@ -90,15 +90,15 @@ def test_session_extraction_uses_shared_metadata_quality() -> None:
         messages=[
             {
                 "role": "assistant",
-                "content": "Lesson learned: OpenBSD guard-proxy debugging uses tag:openbsd and rcctl logs.",
+                "content": "Lesson learned: OpenBSD acme-proxy debugging uses tag:openbsd and rcctl logs.",
             }
         ],
-        scope_project="guard-proxy",
+        scope_project="acme-proxy",
     )
 
     assert len(records) == 1
     record = records[0]
     assert "openbsd" in record.tags
     assert "OpenBSD" in record.entities
-    assert "guard-proxy" in record.entities
+    assert "acme-proxy" in record.entities
     assert record.quality["score"] <= 1.0

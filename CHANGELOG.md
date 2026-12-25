@@ -95,7 +95,7 @@ behavior while the provider API is still stabilizing.
 
 - Continuity system guidance and the `continuity_add` schema now encourage 1–3
   retrieval tags in likely future query vocabulary (synonyms/category words such
-  as `religion`/`faith` for a religious affiliation), not just title words.
+  as `fitness`/`running` for an athletic hobby), not just title words.
 - Opt-in LLM tag enrichment: `continuity.tag_enrichment` plus the
   `continuity-enrich-tags` console script and `scripts/enrich-tags.py`. The pass
   selects pending active records newest-first (or explicit ids), sends bounded
@@ -115,7 +115,7 @@ behavior while the provider API is still stabilizing.
   Generic query words can no longer harvest unrelated entities from WebUI/system
   records and outrank a direct answer.
 - Tag/entity scoring now matches query tokens inside multi-word entities (for
-  example `Byzantine Catholic`) and drops corpus-generic tokens from flat bonus
+  example `marathon runner`) and drops corpus-generic tokens from flat bonus
   credit, so entity scores reflect distinctive anchors instead of junk entities
   like `USER`. Document-frequency genericity applies only once the corpus has at
   least 20 records; structural generic terms are always excluded.
@@ -127,7 +127,7 @@ behavior while the provider API is still stabilizing.
 
 ### Added
 
-- `user_fact` record kind for stable personal facts (occupation, faith, vehicle,
+- `user_fact` record kind for stable personal facts (occupation, hobby, vehicle,
   biography) that are neither preferences nor environment facts. Retrieval treats
   it as a personal kind, pinned prompts include it by default, project capsules
   get a "User facts" section, and age-based staleness protects it like
@@ -184,7 +184,7 @@ weak-vector-only threshold and all query-pattern rescues:
   corpus didn't share lexically needed its own trigger. The tier is
   pattern-free — any query gets its best semantic matches offered.
 - Why: a Nov 2026 spike proved no retrieval-side signal can judge intent.
-  The reranker admits llama-server records at 0.94 on "llamas in the andes"
+  The reranker admits model-server records at 0.94 on "llamas in the andes"
   while scoring the gold car record 0.164 on "for my car what do I need to
   watch for?"; vector-score margins don't separate the cases either. Intent
   lives with the model that reads the context — under-injection (the model
@@ -198,14 +198,14 @@ weak-vector-only threshold and all query-pattern rescues:
   the tier; anchored records fill the rest).
 - Known limitation (documented, not patched): buried-answer paraphrase gaps
   (true answer below the floor AND outside top-2) remain unfixable at
-  retrieval — "what faith does Joseph practice" is the live example.
+  retrieval — "what hobby does Avery practice" is the live example.
 
 **Guidance (provider system prompt) sharpened:**
 
 - No-false-absence rule generalized: NEVER state that something is not in
   memory without at least one explicit `continuity_search` with colloquial
-  vocabulary — including personal facts (vehicle, preferences, setup). The
-  Nov 5 autocross session failed socially because the model asserted "I
+  vocabulary — including personal facts (vehicle, preferences, setup). A
+  live session failed socially because the model asserted "I
   don't have your car on record" without ever searching; one search found it.
 - Semantic-tier contract: sections labeled "Semantic matches" are
   vector-only offers that MAY be irrelevant; the model judges and silently
@@ -224,7 +224,7 @@ weak-vector-only threshold and all query-pattern rescues:
   containing a possessive determiner ("my", "mine", "our", "ours") now
   relaxes the gate to half threshold for PERSONAL_KINDS records, exactly
   like ownership-verb queries. This is the general mechanism: the embedder
-  bridges the vocabulary gap ("car" -> "Subaru WRX STI") and the gate lets
+  bridges the vocabulary gap ("car" -> "Alder Ridge Ranger") and the gate lets
   the bridged candidate through — no per-record term additions needed. 3
   regression tests in tests/test_ownership_query.py (rescue fires,
   personal-kind + floor still required, non-possessive personal queries not
@@ -238,7 +238,7 @@ weak-vector-only threshold and all query-pattern rescues:
   `_format_prefetch_context` filled the max_chars budget greedily and SKIPPED
   any hit that did not fit, so a long top-ranked record could consume the
   budget and get the #2 hit silently dropped while smaller, lower-scored
-  records slipped in. Observed live (autocross/HPDE session): the user's car
+  records slipped in. Observed live (a live session): the user's car
   record ranked #2 by retrieval score but was skipped at injection because
   the #1 firmware note was long, and the assistant then told the user "I don't
   have your car on record" — while an explicit continuity_search found it
@@ -336,7 +336,7 @@ weak-vector-only threshold and all query-pattern rescues:
   match (fts_score >= 0.7) survives a cold cross-encoder verdict, mirroring
   the existing exact-context-identifier and strong-personal-anchor
   bypasses. Local cross-encoders under-score terse, metadata-style records
-  that genuinely answer a query (observed: an oil-eval record for the EJ257
+  that genuinely answer a query (observed: a vehicle-maintenance record
   scored 0.0027 for an oil question while a record merely quoting the query
   verbs scored 0.896).
 - `graph_inclusion_respects_reranker` gate with `graph_reranker_respect_floor`

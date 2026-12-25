@@ -39,7 +39,7 @@ def test_retriever_boosts_project_scoped_exact_matches(tmp_path: Path) -> None:
     retriever = ContinuityRetriever(seeded_store(tmp_path))
 
     hits = retriever.search(
-        "the subagent timed out without doing anything again", scope_project="guard-proxy", limit=3
+        "the subagent timed out without doing anything again", scope_project="acme-proxy", limit=3
     )
 
     assert hits[0].record.id == "r_delegate_timeout"
@@ -50,7 +50,7 @@ def test_retriever_boosts_project_scoped_exact_matches(tmp_path: Path) -> None:
 def test_retriever_uses_tags_and_entities_for_non_fts_terms(tmp_path: Path) -> None:
     retriever = ContinuityRetriever(seeded_store(tmp_path))
 
-    hits = retriever.search("api_calls:0 after 300s", scope_project="guard-proxy", limit=3)
+    hits = retriever.search("api_calls:0 after 300s", scope_project="acme-proxy", limit=3)
 
     assert hits[0].record.id == "r_delegate_timeout"
 

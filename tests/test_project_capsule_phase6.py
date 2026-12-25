@@ -13,7 +13,7 @@ def record(
     kind: str,
     summary: str,
     *,
-    scope_project: str = "guard-proxy",
+    scope_project: str = "acme-proxy",
 ) -> ContextRecord:
     return ContextRecord.new(
         id=record_id,
@@ -29,11 +29,11 @@ def record(
 
 def project() -> ProjectContext:
     return ProjectContext(
-        project_id="git:https://github.com/example/guard-proxy.git",
-        root=Path("/tmp/guard-proxy"),
-        repo_root=Path("/tmp/guard-proxy"),
-        repo_remote="https://github.com/example/guard-proxy.git",
-        display_name="guard-proxy",
+        project_id="git:https://github.com/example/acme-proxy.git",
+        root=Path("/tmp/acme-proxy"),
+        repo_root=Path("/tmp/acme-proxy"),
+        repo_remote="https://github.com/example/acme-proxy.git",
+        display_name="acme-proxy",
     )
 
 
@@ -43,15 +43,15 @@ def test_build_project_capsule_sections_and_dedupes() -> None:
         [
             record("r1", "lesson_learned", "patch lint can falsely report Rust 2015 async errors."),
             record("r2", "lesson_learned", "patch lint can falsely report Rust 2015 async errors."),
-            record("r3", "decision", "do not add auth layer to guard-proxy."),
+            record("r3", "decision", "do not add auth layer to acme-proxy."),
             record("r4", "project_convention", "verify with cargo check and OpenBSD."),
         ],
     )
 
     assert capsule.id.startswith("capsule_")
     assert capsule.kind == "active_project_state"
-    assert capsule.scope_project == "guard-proxy"
-    assert capsule.scope_repo == "https://github.com/example/guard-proxy.git"
+    assert capsule.scope_project == "acme-proxy"
+    assert capsule.scope_repo == "https://github.com/example/acme-proxy.git"
     assert "Known pitfalls:" in capsule.summary
     assert capsule.summary.count("patch lint can falsely report") == 1
     assert "User decisions:" in capsule.summary
@@ -69,8 +69,8 @@ def test_project_capsule_is_preferred_for_project_over_individual_records(tmp_pa
     store.upsert_record(capsule)
 
     hits = ContinuityRetriever(store).search(
-        "guard-proxy known pitfalls patch lint",
-        scope_project="guard-proxy",
+        "acme-proxy known pitfalls patch lint",
+        scope_project="acme-proxy",
         limit=2,
     )
 

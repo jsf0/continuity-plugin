@@ -136,15 +136,15 @@ def build_tag_messages(
     system = (
         "You assign retrieval tags to personal memory records. A future search may use "
         "different words than the record's wording, so propose category names and common "
-        "synonyms a user would likely query. Examples: 'Joseph is a Byzantine Catholic.' -> "
-        "['religion', 'faith', 'christianity']; '2002 Porsche 911' -> "
-        "['vehicle', 'car', 'automotive']; 'Senior Manager at Vultr' -> "
+        "synonyms a user would likely query. Examples: 'Avery is a marathon runner.' -> "
+        "['fitness', 'running', 'sport']; '2019 Alder Ridge Ranger' -> "
+        "['vehicle', 'car', 'automotive']; 'Staff Engineer at Acme Corp' -> "
         "['career', 'employment', 'job']. "
         f"Rules: return at most {max(1, int(max_tags))} tags per record; use lowercase "
         "words or short phrases; do not repeat tags already present on the record; do not "
         "return generic words such as user, memory, record, or project; if no useful tags "
         "exist return []. Output ONLY a JSON object mapping each record id to its tag "
-        'array, for example {"r_abc": ["religion", "faith"]}. No prose, no code fences.'
+        'array, for example {"r_abc": ["fitness", "running"]}. No prose, no code fences.'
     )
     payload = [_record_prompt_payload(record) for record in records]
     return [

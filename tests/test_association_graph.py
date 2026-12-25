@@ -112,22 +112,22 @@ def test_store_persists_undirected_association_edges_and_caps_out_degree(tmp_pat
 def test_graph_spreading_adds_associative_neighbor_from_strong_personal_seed(tmp_path):
     store = ContinuityStore(tmp_path / "continuity.db")
     store.migrate()
-    boat = _record(
-        "boat_context",
-        "User is considering trailerable sailboats and catamarans for lake sailing.",
-        tags=["boat", "sailboat", "catamaran", "trailerable"],
-        entities=["Hobie 16"],
+    camper = _record(
+        "camper_context",
+        "User is considering trailerable folding campers for lake camping.",
+        tags=["camper", "folding camper", "trailerable"],
+        entities=["Cedar Ridge Camper"],
     )
     truck = _record(
         "truck_context",
-        "User has a 2018 Ford Raptor available for towing.",
+        "User has a 2019 Cedar Ridge Utility Van available for towing.",
         tags=["truck", "towing", "vehicle"],
-        entities=["2018 Ford Raptor"],
+        entities=["2019 Cedar Ridge Utility Van"],
     )
-    store.upsert_record(boat)
+    store.upsert_record(camper)
     store.upsert_record(truck)
     store.upsert_association_edge(
-        "boat_context",
+        "camper_context",
         "truck_context",
         strength=0.95,
         edge_type="co_occurrence",
@@ -141,17 +141,17 @@ def test_graph_spreading_adds_associative_neighbor_from_strong_personal_seed(tmp
         association_activation_threshold=0.3,
         association_hop_decay=0.6,
         association_max_hops=2,
-    ).debug_search("what boat sizes should I consider?", limit=5)
+    ).debug_search("what camper sizes should I consider?", limit=5)
 
     selected_ids = [candidate.record.id for candidate in debug["selected"]]
-    assert "boat_context" in selected_ids
+    assert "camper_context" in selected_ids
     assert "truck_context" in selected_ids
 
-    boat_candidate = next(
-        candidate for candidate in debug["selected"] if candidate.record.id == "boat_context"
+    camper_candidate = next(
+        candidate for candidate in debug["selected"] if candidate.record.id == "camper_context"
     )
-    assert boat_candidate.retrieval_role == "direct_seed"
-    assert "strong_personal_anchor" in boat_candidate.reasons
+    assert camper_candidate.retrieval_role == "direct_seed"
+    assert "strong_personal_anchor" in camper_candidate.reasons
 
     truck_candidate = next(
         candidate for candidate in debug["selected"] if candidate.record.id == "truck_context"
@@ -160,7 +160,7 @@ def test_graph_spreading_adds_associative_neighbor_from_strong_personal_seed(tmp
     assert "associative_graph" in truck_candidate.reasons
     assert truck_candidate.activation >= 0.3
     assert any(
-        seed["record_id"] == "boat_context" for seed in debug["activation_trace"]["direct_seeds"]
+        seed["record_id"] == "camper_context" for seed in debug["activation_trace"]["direct_seeds"]
     )
     assert debug["activation_trace"]["included_neighbors"][0]["record_id"] == "truck_context"
 
@@ -195,20 +195,20 @@ def test_memory_roadmap_query_does_not_activate_unrelated_retrieval_graph(tmp_pa
         kind="active_project_state",
         scope_project="hermes-continuity-memory",
     )
-    boat_noise = _record(
-        "boat_noise",
-        "Boat towing regression used association graph rescue for Raptor context.",
-        title="Continuity retrieval boat/towing regression result",
-        tags=["continuity", "retrieval", "association-graph", "boat"],
-        entities=["boat towing", "association graph"],
+    camper_noise = _record(
+        "camper_noise",
+        "Camper towing regression used association graph rescue for utility van context.",
+        title="Continuity retrieval camper/towing regression result",
+        tags=["continuity", "retrieval", "association-graph", "camper"],
+        entities=["camper towing", "association graph"],
         kind="lesson_learned",
         scope_project="hermes-continuity-memory",
     )
-    for record in [corpus_design, corpus_reminder, retrieval_status, boat_noise]:
+    for record in [corpus_design, corpus_reminder, retrieval_status, camper_noise]:
         store.upsert_record(record, create_associations=False)
     store.upsert_association_edge(
         "retrieval_status",
-        "boat_noise",
+        "camper_noise",
         strength=0.95,
         edge_type="entity_overlap",
     )
@@ -226,14 +226,14 @@ def test_memory_roadmap_query_does_not_activate_unrelated_retrieval_graph(tmp_pa
     selected_ids = [candidate.record.id for candidate in debug["selected"]]
     assert selected_ids[:2] == ["corpus_design", "corpus_reminder"]
     assert "retrieval_status" not in selected_ids
-    assert "boat_noise" not in selected_ids
+    assert "camper_noise" not in selected_ids
     activation_seed_ids = {
         seed["record_id"] for seed in debug["activation_trace"]["activation_seeds"]
     }
     assert "retrieval_status" not in activation_seed_ids
     expansion_terms = {term["term"] for term in debug["dynamic_expansion"]}
-    assert "boat" not in expansion_terms
-    assert "boat towing" not in expansion_terms
+    assert "camper" not in expansion_terms
+    assert "camper towing" not in expansion_terms
     assert "continuity plugin" not in expansion_terms
 
     no_reranker_debug = ContinuityRetriever(store, association_enabled=True).debug_search(
@@ -248,11 +248,13 @@ def test_graph_spreading_respects_activation_threshold(tmp_path):
     store = ContinuityStore(tmp_path / "continuity.db")
     store.migrate()
     store.upsert_record(
-        _record("boat_context", "User is considering trailerable sailboats.", tags=["boat"])
+        _record(
+            "camper_context", "User is considering trailerable folding campers.", tags=["camper"]
+        )
     )
     store.upsert_record(_record("weak_neighbor", "Weakly associated memory.", tags=["unrelated"]))
     store.upsert_association_edge(
-        "boat_context",
+        "camper_context",
         "weak_neighbor",
         strength=0.2,
         edge_type="test",
@@ -265,7 +267,7 @@ def test_graph_spreading_respects_activation_threshold(tmp_path):
         association_enabled=True,
         association_activation_threshold=0.3,
         association_hop_decay=0.6,
-    ).debug_search("boat", limit=5)
+    ).debug_search("camper", limit=5)
 
     assert "weak_neighbor" not in [candidate.record.id for candidate in debug["selected"]]
     assert debug["activation_trace"]["cut_neighbors"][0]["record_id"] == "weak_neighbor"
@@ -277,22 +279,22 @@ def test_upserting_related_records_auto_creates_association_edges(tmp_path):
     store.migrate()
     store.upsert_record(
         _record(
-            "sailboat",
-            "User is shopping for trailerable sailboats.",
-            tags=["boat", "sailing", "trailerable"],
-            entities=["Hobie 16"],
+            "folding camper",
+            "User is shopping for trailerable folding campers.",
+            tags=["camper", "camping", "trailerable"],
+            entities=["Cedar Ridge Camper"],
         )
     )
     store.upsert_record(
         _record(
             "storage",
-            "User likely has backyard storage for a trailerable catamaran.",
-            tags=["boat", "storage", "trailerable"],
-            entities=["catamaran"],
+            "User likely has backyard storage for a trailerable camper.",
+            tags=["camper", "storage", "trailerable"],
+            entities=["camper"],
         )
     )
 
-    edges = store.list_association_edges("sailboat")
+    edges = store.list_association_edges("folding camper")
 
     assert len(edges) == 1
     assert edges[0].memory_id_b == "storage"
@@ -310,24 +312,24 @@ def test_auto_edges_ignore_generic_mirror_titles_and_tags(tmp_path):
     store.migrate()
     store.upsert_record(
         _record(
-            "mirror_user_boat",
-            "User has a 2018 Ford Raptor for trailerable boats.",
+            "mirror_user_camper",
+            "User has a 2019 Cedar Ridge Utility Van for trailerable campers.",
             title="Hermes user memory",
             tags=["memory", "user", "preference"],
-            entities=["2018 Ford Raptor"],
+            entities=["2019 Cedar Ridge Utility Van"],
         )
     )
     store.upsert_record(
         _record(
             "mirror_user_hardware",
-            "User has a Framework Desktop computer ordered.",
+            "User has an Atlas Mini Workstation computer ordered.",
             title="Hermes user memory",
             tags=["memory", "user", "preference"],
-            entities=["Framework Desktop"],
+            entities=["Atlas Mini Workstation"],
         )
     )
 
-    assert store.list_association_edges("mirror_user_boat") == []
+    assert store.list_association_edges("mirror_user_camper") == []
 
 
 def test_memory_meta_query_suppresses_generic_mirror_records(tmp_path):
@@ -352,11 +354,11 @@ def test_memory_meta_query_suppresses_generic_mirror_records(tmp_path):
     )
     store.upsert_record(
         ContextRecord.new(
-            id="framework_hardware",
+            id="atlas_hardware",
             kind="environment_fact",
             title="Hermes global memory",
             summary=(
-                "Framework Desktop plan: experiment with llama.cpp and evaluate local "
+                "Atlas Mini Workstation plan: experiment with llama.cpp and evaluate local "
                 "models as GPT-5.5 replacements for Hermes-agent."
             ),
             confidence=0.9,
@@ -366,10 +368,10 @@ def test_memory_meta_query_suppresses_generic_mirror_records(tmp_path):
     )
     store.upsert_record(
         ContextRecord.new(
-            id="raptor_boat",
+            id="van_camper",
             kind="user_preference",
             title="Hermes user memory",
-            summary="User has a 2018 Ford Raptor for trailerable boats.",
+            summary="User has a 2019 Cedar Ridge Utility Van for trailerable campers.",
             confidence=0.9,
             importance=0.75,
             trust_level="built_in_memory_mirror",
@@ -389,11 +391,11 @@ def test_memory_meta_query_suppresses_generic_mirror_records(tmp_path):
     # rejection reason may be the meta gate or, with correct FTS rank
     # scoring (weak matches now score lower), the earlier base-relevance
     # gate — either way suppression must hold.
-    assert rejected["framework_hardware"].rejected_reason in {
+    assert rejected["atlas_hardware"].rejected_reason in {
         "memory_meta_without_domain_anchor",
         "below_min_base_relevance",
     }
-    assert rejected["raptor_boat"].rejected_reason in {
+    assert rejected["van_camper"].rejected_reason in {
         "memory_meta_without_domain_anchor",
         "below_min_base_relevance",
     }
@@ -406,22 +408,22 @@ def test_graph_does_not_pull_project_status_from_personal_query_via_tag_overlap(
     store.migrate()
     store.upsert_record(
         _record(
-            "boat_context",
-            "User is considering trailerable sailboats.",
-            tags=["boat", "personal"],
+            "camper_context",
+            "User is considering trailerable folding campers.",
+            tags=["camper", "personal"],
         )
     )
     store.upsert_record(
         _record(
             "project_status",
-            "guard-proxy current HEAD is clean after documentation cleanup.",
+            "acme-proxy current HEAD is clean after documentation cleanup.",
             tags=["personal", "status"],
             kind="active_project_state",
-            scope_project="guard-proxy",
+            scope_project="acme-proxy",
         )
     )
     store.upsert_association_edge(
-        "boat_context",
+        "camper_context",
         "project_status",
         strength=0.95,
         edge_type="tag_overlap",
@@ -434,7 +436,7 @@ def test_graph_does_not_pull_project_status_from_personal_query_via_tag_overlap(
         association_enabled=True,
         association_activation_threshold=0.3,
         association_hop_decay=0.6,
-    ).debug_search("what boat sizes should I consider?", limit=5)
+    ).debug_search("what camper sizes should I consider?", limit=5)
 
     assert "project_status" not in [candidate.record.id for candidate in debug["selected"]]
     assert any(
@@ -447,7 +449,7 @@ def test_graph_does_not_pull_project_status_from_personal_query_via_tag_overlap(
 def test_association_edge_inventory_reports_endpoint_metadata(tmp_path):
     store = ContinuityStore(tmp_path / "continuity.db")
     store.migrate()
-    store.upsert_record(_record("left", "left boat context", tags=["boat"]))
+    store.upsert_record(_record("left", "left camper context", tags=["camper"]))
     store.upsert_record(_record("right", "right towing context", tags=["towing"]))
     store.upsert_association_edge("left", "right", strength=0.7, edge_type="co_occurrence")
 
@@ -472,7 +474,7 @@ def test_association_edge_inventory_reports_endpoint_metadata(tmp_path):
 def test_archiving_record_hides_association_edges_from_traversal_and_inventory(tmp_path):
     store = ContinuityStore(tmp_path / "continuity.db")
     store.migrate()
-    store.upsert_record(_record("active", "active boat context", tags=["boat"]))
+    store.upsert_record(_record("active", "active camper context", tags=["camper"]))
     store.upsert_record(_record("stale", "stale towing context", tags=["towing"]))
     store.upsert_association_edge("active", "stale", strength=0.9, edge_type="co_occurrence")
 
@@ -488,26 +490,26 @@ def test_generic_elliptical_followup_does_not_activate_graph_neighbors(tmp_path)
     store.upsert_record(
         _record(
             "generic_status_seed",
-            "guard-proxy is looking better but not quite finished; how about now is a generic status follow-up.",
-            title="guard-proxy current status",
+            "acme-proxy is looking better but not quite finished; how about now is a generic status follow-up.",
+            title="acme-proxy current status",
             tags=["status"],
             kind="active_project_state",
-            scope_project="guard-proxy",
+            scope_project="acme-proxy",
         )
     )
     store.upsert_record(
         _record(
-            "guard_proxy_neighbor",
-            "guard-proxy current HEAD has docs and working tree status updates.",
-            title="guard-proxy current status after SPKI docs cleanup",
-            tags=["guard-proxy", "status"],
+            "acme_proxy_neighbor",
+            "acme-proxy current HEAD has docs and working tree status updates.",
+            title="acme-proxy current status after API docs cleanup",
+            tags=["acme-proxy", "status"],
             kind="active_project_state",
-            scope_project="guard-proxy",
+            scope_project="acme-proxy",
         )
     )
     store.upsert_association_edge(
         "generic_status_seed",
-        "guard_proxy_neighbor",
+        "acme_proxy_neighbor",
         strength=0.95,
         edge_type="entity_overlap",
     )
@@ -543,26 +545,26 @@ def test_weak_status_tokens_do_not_seed_association_graph_without_strong_anchor(
     store.upsert_record(
         _record(
             "generic_project_status",
-            "guard-proxy current state is fixed and working better after cleanup.",
-            title="guard-proxy current status",
+            "acme-proxy current state is fixed and working better after cleanup.",
+            title="acme-proxy current status",
             tags=["status"],
             kind="active_project_state",
-            scope_project="guard-proxy",
+            scope_project="acme-proxy",
         )
     )
     store.upsert_record(
         _record(
-            "guard_proxy_neighbor",
-            "guard-proxy current HEAD has docs and working tree status updates.",
-            title="guard-proxy current status after SPKI docs cleanup",
-            tags=["guard-proxy", "status"],
+            "acme_proxy_neighbor",
+            "acme-proxy current HEAD has docs and working tree status updates.",
+            title="acme-proxy current status after API docs cleanup",
+            tags=["acme-proxy", "status"],
             kind="active_project_state",
-            scope_project="guard-proxy",
+            scope_project="acme-proxy",
         )
     )
     store.upsert_association_edge(
         "generic_project_status",
-        "guard_proxy_neighbor",
+        "acme_proxy_neighbor",
         strength=0.95,
         edge_type="entity_overlap",
     )
@@ -595,10 +597,10 @@ def test_wrapper_query_direct_memory_does_not_let_unrelated_mirror_seed_graph(tm
     )
     store.upsert_record(
         ContextRecord.new(
-            id="framework_boot",
+            id="atlas_boot",
             kind="environment_fact",
             title="Hermes global memory",
-            summary="Framework Desktop Secure Boot failed until Secure Boot was disabled.",
+            summary="Atlas Mini Workstation Secure Boot failed until Secure Boot was disabled.",
             confidence=0.9,
             importance=0.75,
             trust_level="built_in_memory_mirror",
@@ -606,18 +608,18 @@ def test_wrapper_query_direct_memory_does_not_let_unrelated_mirror_seed_graph(tm
     )
     store.upsert_record(
         ContextRecord.new(
-            id="framework_hardware",
+            id="atlas_hardware",
             kind="user_preference",
             title="Hermes user memory",
-            summary="Hardware: Framework Desktop Ryzen AI Max 395 with 128GB RAM.",
+            summary="Hardware: Atlas Mini Workstation Nimbus X1 395 with 128GB RAM.",
             confidence=0.9,
             importance=0.75,
             trust_level="built_in_memory_mirror",
         )
     )
     store.upsert_association_edge(
-        "framework_boot",
-        "framework_hardware",
+        "atlas_boot",
+        "atlas_hardware",
         strength=1.0,
         edge_type="entity_overlap",
     )
@@ -636,11 +638,11 @@ def test_wrapper_query_direct_memory_does_not_let_unrelated_mirror_seed_graph(tm
 
     selected_ids = [candidate.record.id for candidate in debug["selected"]]
     rejected = {candidate.record.id: candidate for candidate in debug["rejected"]}
-    assert "framework_hardware" not in selected_ids
-    assert "framework_boot" not in [
+    assert "atlas_hardware" not in selected_ids
+    assert "atlas_boot" not in [
         seed["record_id"] for seed in debug["activation_trace"]["activation_seeds"]
     ]
-    assert rejected["framework_boot"].rejected_reason in {
+    assert rejected["atlas_boot"].rejected_reason in {
         "weak_anchor_activation_seed",
         # With IDF-weighted text anchors, weak matches can fall below the
         # base-relevance gate before the activation-anchor gate runs.
@@ -653,27 +655,27 @@ def test_strong_project_anchor_can_still_seed_association_graph(tmp_path):
     store.migrate()
     store.upsert_record(
         _record(
-            "guard_proxy_seed",
-            "guard-proxy current state has follow-up cleanup work.",
-            title="guard-proxy current status",
-            tags=["guard-proxy", "status"],
+            "acme_proxy_seed",
+            "acme-proxy current state has follow-up cleanup work.",
+            title="acme-proxy current status",
+            tags=["acme-proxy", "status"],
             kind="active_project_state",
-            scope_project="guard-proxy",
+            scope_project="acme-proxy",
         )
     )
     store.upsert_record(
         _record(
-            "guard_proxy_neighbor",
-            "guard-proxy detector deployment still needs production follow-up.",
-            title="guard-proxy detector follow-up",
-            tags=["guard-proxy", "detector"],
+            "acme_proxy_neighbor",
+            "acme-proxy detector deployment still needs production follow-up.",
+            title="acme-proxy detector follow-up",
+            tags=["acme-proxy", "detector"],
             kind="active_project_state",
-            scope_project="guard-proxy",
+            scope_project="acme-proxy",
         )
     )
     store.upsert_association_edge(
-        "guard_proxy_seed",
-        "guard_proxy_neighbor",
+        "acme_proxy_seed",
+        "acme_proxy_neighbor",
         strength=0.95,
         edge_type="entity_overlap",
     )
@@ -685,17 +687,17 @@ def test_strong_project_anchor_can_still_seed_association_graph(tmp_path):
         association_enabled=True,
         association_activation_threshold=0.3,
         association_hop_decay=0.6,
-    ).debug_search("what is the guard-proxy status?", limit=5)
+    ).debug_search("what is the acme-proxy status?", limit=5)
 
     selected_ids = [candidate.record.id for candidate in debug["selected"]]
-    assert "guard_proxy_neighbor" in selected_ids
+    assert "acme_proxy_neighbor" in selected_ids
     # The project-anchored seed must participate in graph seeding; the
     # exact ordering among seeds depends on per-signal magnitudes (FTS rank
     # normalization), so assert participation rather than index.
     activation_seed_ids = {
         entry["record_id"] for entry in debug["activation_trace"]["activation_seeds"]
     }
-    assert "guard_proxy_seed" in activation_seed_ids
+    assert "acme_proxy_seed" in activation_seed_ids
 
 
 def test_association_graph_meta_query_prefers_continuity_records_over_project_status(
@@ -716,11 +718,11 @@ def test_association_graph_meta_query_prefers_continuity_records_over_project_st
     store.upsert_record(
         _record(
             "project_status",
-            "guard-proxy current state has a clean working tree.",
-            title="guard-proxy current status",
+            "acme-proxy current state has a clean working tree.",
+            title="acme-proxy current status",
             tags=["project_status", "status"],
             kind="active_project_state",
-            scope_project="guard-proxy",
+            scope_project="acme-proxy",
         )
     )
 
@@ -740,34 +742,34 @@ def test_association_graph_meta_query_prefers_continuity_records_over_project_st
     assert [candidate.record.id for candidate in debug["selected"]] == ["continuity_graph"]
 
 
-def test_personal_boat_query_does_not_match_project_status_on_generic_words(tmp_path):
+def test_personal_camper_query_does_not_match_project_status_on_generic_words(tmp_path):
     store = ContinuityStore(tmp_path / "continuity.db")
     store.migrate()
     store.upsert_record(
         _record(
-            "boat_context",
-            "User has a 2018 Ford Raptor for trailerable boat towing.",
-            tags=["boat", "towing", "trailerable", "vehicle"],
-            entities=["2018 Ford Raptor"],
+            "camper_context",
+            "User has a 2019 Cedar Ridge Utility Van for trailerable camper towing.",
+            tags=["camper", "towing", "trailerable", "vehicle"],
+            entities=["2019 Cedar Ridge Utility Van"],
         )
     )
     store.upsert_record(
         _record(
             "project_status",
-            "guard-proxy current HEAD has docs and working tree status updates.",
-            title="guard-proxy current status",
+            "acme-proxy current HEAD has docs and working tree status updates.",
+            title="acme-proxy current status",
             tags=["project_status", "status"],
             kind="active_project_state",
-            scope_project="guard-proxy",
+            scope_project="acme-proxy",
         )
     )
 
     debug = ContinuityRetriever(store, association_enabled=True).debug_search(
-        "I'm thinking of buying a boat. what is my size limit based on towing capacity?",
+        "I'm thinking of buying a camper. what is my size limit based on towing capacity?",
         limit=5,
     )
 
-    assert [candidate.record.id for candidate in debug["selected"]] == ["boat_context"]
+    assert [candidate.record.id for candidate in debug["selected"]] == ["camper_context"]
 
 
 def test_software_framework_query_does_not_pull_hardware_records_via_graph(tmp_path):
@@ -775,27 +777,27 @@ def test_software_framework_query_does_not_pull_hardware_records_via_graph(tmp_p
     store.migrate()
     store.upsert_record(
         _record(
-            "framework_hardware_seed",
-            "Framework Desktop Ryzen AI Max hardware arrived for local model experiments.",
-            title="Framework Desktop hardware",
+            "atlas_hardware_seed",
+            "Atlas Mini Workstation Nimbus X1 hardware arrived for local model framework experiments.",
+            title="Atlas Mini Workstation hardware",
             tags=["hardware", "desktop"],
-            entities=["Framework Desktop", "Ryzen AI Max"],
+            entities=["Atlas Mini Workstation", "Nimbus X1"],
             kind="environment_fact",
         )
     )
     store.upsert_record(
         _record(
-            "framework_hardware_neighbor",
-            "Framework Desktop Secure Boot and BIOS settings affected OpenBSD USB boot.",
-            title="Framework Desktop OpenBSD boot",
+            "atlas_hardware_neighbor",
+            "Atlas Mini Workstation Secure Boot and BIOS settings affected OpenBSD USB boot.",
+            title="Atlas Mini Workstation OpenBSD boot",
             tags=["hardware", "boot", "openbsd"],
-            entities=["Framework Desktop", "OpenBSD", "BIOS"],
+            entities=["Atlas Mini Workstation", "OpenBSD", "BIOS"],
             kind="environment_fact",
         )
     )
     store.upsert_association_edge(
-        "framework_hardware_seed",
-        "framework_hardware_neighbor",
+        "atlas_hardware_seed",
+        "atlas_hardware_neighbor",
         strength=1.0,
         edge_type="entity_overlap",
     )
@@ -812,7 +814,7 @@ def test_software_framework_query_does_not_pull_hardware_records_via_graph(tmp_p
     assert debug["selected"] == []
     assert debug["activation_trace"]["activation_seeds"] == []
     rejected = {candidate.record.id: candidate for candidate in debug["rejected"]}
-    assert rejected["framework_hardware_seed"].rejected_reason in {
+    assert rejected["atlas_hardware_seed"].rejected_reason in {
         "facet_incompatible_candidate",
         "facet_incompatible_activation_seed",
         "weak_anchor_activation_seed",
@@ -872,7 +874,7 @@ def test_non_memory_query_does_not_match_continuity_eval_record_that_quotes_it(t
     store.upsert_record(
         _record(
             "continuity_eval",
-            "Regression eval found `what API framework should we use?` must not retrieve Framework Desktop hardware memories.",
+            "Regression eval found `what API framework should we use?` must not retrieve Atlas Mini Workstation hardware memories.",
             title="Continuity retrieval eval",
             tags=["continuity", "retrieval", "regression"],
             kind="active_project_state",
@@ -979,9 +981,9 @@ def test_upsert_association_candidate_lookup_preserves_relevant_edge_creation(tm
     store.upsert_record(
         _record(
             "irrelevant",
-            "Sailboat towing notes mention a trailer.",
-            tags=["boat"],
-            entities=["Hobie 16"],
+            "Folding camper towing notes mention a trailer.",
+            tags=["camper"],
+            entities=["Cedar Ridge Camper"],
         )
     )
 

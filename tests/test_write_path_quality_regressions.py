@@ -14,10 +14,10 @@ def test_manual_write_enrichment_supports_metadata_anchor_retrieval(tmp_path: Pa
     payload = handle_add(
         store,
         {
-            "id": "r_openbsd_guard_proxy",
+            "id": "r_openbsd_acme_proxy",
             "kind": "project_convention",
-            "title": "OpenBSD guard-proxy deployment",
-            "summary": "guard-proxy deployment uses tag:openbsd and rcctl restart.",
+            "title": "OpenBSD acme-proxy deployment",
+            "summary": "acme-proxy deployment uses tag:openbsd and rcctl restart.",
             "tags": ["deployment"],
             "entities": [],
             "trust_level": "explicit_user",
@@ -25,10 +25,10 @@ def test_manual_write_enrichment_supports_metadata_anchor_retrieval(tmp_path: Pa
     )
     assert payload["success"] is True
 
-    debug = ContinuityRetriever(store).debug_search("openbsd rcctl guard-proxy", limit=3)
+    debug = ContinuityRetriever(store).debug_search("openbsd rcctl acme-proxy", limit=3)
 
     assert debug["selected"]
-    assert debug["selected"][0].record.id == "r_openbsd_guard_proxy"
+    assert debug["selected"][0].record.id == "r_openbsd_acme_proxy"
     assert debug["selected"][0].tag_score > 0 or debug["selected"][0].entity_score > 0
 
 

@@ -1,9 +1,9 @@
 """Regression tests for prefetch budget truncation (record length must not
 subvert score order).
 
-Live failure (Nov 5 2026, autocross session): the top-ranked hit had a very
+Live failure (Nov 5 2026, vehicle session): the top-ranked hit had a very
 long summary, consumed most of the 1800-char injection budget, and the #2 hit
-(the WRX ownership record) did not fit — so it was silently SKIPPED while a
+(the Alder Ridge Ranger ownership record) did not fit — so it was silently SKIPPED while a
 smaller, lower-scoring #3 record was injected. The answer to the user's
 question was ranked #2 and never shown.
 

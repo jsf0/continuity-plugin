@@ -41,8 +41,8 @@ def _seed_store(db_path: Path) -> None:
             id="r_pref",
             kind="user_preference",
             title="Editor choice",
-            summary="Joseph uses Neovim for all source editing.",
-            tags=["editor", "neovim"],
+            summary="Avery uses Vim for all source editing.",
+            tags=["editor", "vim"],
         ),
         create_associations=False,
     )
@@ -50,9 +50,9 @@ def _seed_store(db_path: Path) -> None:
         ContextRecord.new(
             id="r_fact",
             kind="user_fact",
-            title="Faith",
-            summary="Joseph is a Byzantine Catholic.",
-            tags=["religion", "faith"],
+            title="Activity",
+            summary="Avery is a marathon runner.",
+            tags=["fitness", "running"],
         ),
         create_associations=False,
     )
@@ -219,8 +219,8 @@ def test_restore_into_fresh_install_round_trips_entire_memory(tmp_path: Path) ->
     store = ContinuityStore(target)
     records = {record.id: record for record in store.list_records()}
     assert set(records) == {"r_pref", "r_fact"}
-    assert records["r_fact"].title == "Faith"
-    assert records["r_pref"].tags == ["editor", "neovim"]
+    assert records["r_fact"].title == "Activity"
+    assert records["r_pref"].tags == ["editor", "vim"]
     assert store.count_vectors(model="test-embed-v1") == 2
     edges = store.list_association_edges("r_pref")
     assert [(edge.edge_type, edge.strength) for edge in edges] == [("term_overlap", 0.6)]
@@ -230,7 +230,7 @@ def test_restore_into_fresh_install_round_trips_entire_memory(tmp_path: Path) ->
     observations = store.list_unconsolidated_observations("sess-1")
     assert len(observations) == 1
     assert observations[0]["user_content"] == "remember editor preference"
-    hits = store.fts_search("Byzantine", limit=5)
+    hits = store.fts_search("Marathon", limit=5)
     assert hits and hits[0].record.id == "r_fact"
     assert summary["counts"]["tables"]["context_records"] == 2
     assert summary["counts"]["tables"]["context_record_vectors"] == 2

@@ -135,7 +135,7 @@ CONTINUITY_ADD_SCHEMA: dict[str, object] = {
                 "items": {"type": "string"},
                 "description": (
                     "Optional retrieval tags. Include 1-3 likely future query terms or "
-                    "synonyms (e.g. religion/faith for a religious affiliation), not just "
+                    "synonyms (e.g. fitness/running for an athletic hobby), not just "
                     "words from the title."
                 ),
             },

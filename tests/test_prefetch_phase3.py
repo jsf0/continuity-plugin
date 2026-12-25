@@ -13,7 +13,7 @@ def seed_prefetch_records(store: ContinuityStore) -> None:
         ContextRecord.new(
             id="r_delegate_timeout",
             kind="lesson_learned",
-            scope_project="guard-proxy",
+            scope_project="acme-proxy",
             title="delegate_task timeout before API calls",
             summary="delegate_task can return status:timeout with api_calls:0 after exactly 300s; repeated delegation is usually wasteful, so work inline.",
             tags=["delegate_task", "timeout", "hermes"],
@@ -27,11 +27,11 @@ def seed_prefetch_records(store: ContinuityStore) -> None:
         ContextRecord.new(
             id="r_llama_systemd",
             kind="environment_fact",
-            scope_project="llama-server",
-            title="GH200 has no installed llama-server systemd service",
-            summary="No installed llama-server.service was present on GH200.",
-            tags=["systemd", "llama-server"],
-            entities=["llama-server.service"],
+            scope_project="model-server",
+            title="inference host has no installed model-server systemd service",
+            summary="No installed model-server.service was present on inference host.",
+            tags=["systemd", "model-server"],
+            entities=["model-server.service"],
             confidence=0.9,
             importance=0.65,
         )
@@ -55,26 +55,26 @@ def test_prefetch_returns_compact_relevant_context_under_budget(tmp_path: Path) 
 
     result = provider.prefetch(
         "the subagent timed out without doing anything again",
-        scope_project="guard-proxy",
+        scope_project="acme-proxy",
     )
 
     assert result.startswith("Relevant continuity memory:")
     assert "delegate_task can return status:timeout" in result
     assert "Sources: session:s1 turns 44-59" in result
-    assert "llama-server" not in result
+    assert "model-server" not in result
     assert len(result) <= 1800
 
 
 def test_prefetch_returns_empty_string_when_no_record_matches(tmp_path: Path) -> None:
     provider = initialized_provider(tmp_path)
 
-    assert provider.prefetch("totally unrelated banana question", scope_project="guard-proxy") == ""
+    assert provider.prefetch("totally unrelated banana question", scope_project="acme-proxy") == ""
 
 
 def test_prefetch_obeys_max_chars_without_partial_records(tmp_path: Path) -> None:
     provider = initialized_provider(tmp_path, max_chars=220)
 
-    result = provider.prefetch("subagent timeout api_calls:0", scope_project="guard-proxy")
+    result = provider.prefetch("subagent timeout api_calls:0", scope_project="acme-proxy")
 
     assert len(result) <= 220
     assert result == "" or result.endswith("turns 44-59")
@@ -83,7 +83,7 @@ def test_prefetch_obeys_max_chars_without_partial_records(tmp_path: Path) -> Non
 def test_prefetch_logs_retrieval_event(tmp_path: Path) -> None:
     provider = initialized_provider(tmp_path)
 
-    provider.prefetch("subagent timeout api_calls:0", scope_project="guard-proxy")
+    provider.prefetch("subagent timeout api_calls:0", scope_project="acme-proxy")
 
     assert provider._store is not None
     event = provider._store.last_retrieval_event()

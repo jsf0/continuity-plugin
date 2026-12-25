@@ -123,7 +123,7 @@ def test_prefetch_includes_budgeted_related_skill_hint(tmp_path: Path) -> None:
                 "kind": "lesson_learned",
                 "title": "OpenBSD Rust lint gotcha",
                 "summary": "patch lint can falsely report Rust 2015 async errors; verify with cargo check.",
-                "scope_project": "guard-proxy",
+                "scope_project": "acme-proxy",
                 "tags": ["openbsd", "rust", "lint"],
                 "skill_links": [
                     {
@@ -142,7 +142,7 @@ def test_prefetch_includes_budgeted_related_skill_hint(tmp_path: Path) -> None:
     )
     assert add_payload["success"] is True
 
-    output = provider.prefetch("patch lint Rust 2015 cargo check", scope_project="guard-proxy")
+    output = provider.prefetch("patch lint Rust 2015 cargo check", scope_project="acme-proxy")
 
     assert "Related skills: devops/openbsd-rust-dev-loop" in output
     assert "software-development/systematic-debugging" not in output

@@ -25,7 +25,7 @@ class FakeVectorBackend:
         return [
             VectorHit("framework", 0.75),
             VectorHit("work_prefs", 0.70),
-            VectorHit("guard_proxy", 0.68),
+            VectorHit("acme_proxy", 0.68),
         ][:limit]
 
 
@@ -40,7 +40,7 @@ class FakeReranker:
                 score={
                     "framework": 0.04,
                     "work_prefs": 0.03,
-                    "guard_proxy": 0.02,
+                    "acme_proxy": 0.02,
                 }.get(record.id, 0.0),
             )
             for record in records
@@ -74,7 +74,7 @@ class LowInformationVectorBackend:
     def search(self, query, limit):
         from continuity.embeddings import VectorHit
 
-        return [VectorHit("guard_proxy", 0.92)][:limit]
+        return [VectorHit("acme_proxy", 0.92)][:limit]
 
 
 def test_low_information_followup_rejects_vector_only_mirrors(tmp_path):
@@ -82,10 +82,10 @@ def test_low_information_followup_rejects_vector_only_mirrors(tmp_path):
     store.migrate()
     store.upsert_record(
         _record(
-            "guard_proxy",
-            "guard-proxy current status after SPKI docs cleanup. Can you test and see if it's better now?",
-            tags=["guard-proxy"],
-            entities=["guard-proxy"],
+            "acme_proxy",
+            "acme-proxy current status after API docs cleanup. Can you test and see if it's better now?",
+            tags=["acme-proxy"],
+            entities=["acme-proxy"],
         )
     )
 
@@ -104,9 +104,9 @@ def test_reranker_can_reject_weak_generic_query_candidates(tmp_path):
     store.upsert_record(
         _record(
             "framework",
-            "Framework Desktop plan: experiment with llama.cpp, OpenBSD, and Vulkan.",
+            "Atlas Mini Workstation plan: experiment with llama.cpp, OpenBSD, and Vulkan.",
             tags=["hardware", "framework"],
-            entities=["Framework Desktop"],
+            entities=["Atlas Mini Workstation"],
         )
     )
     store.upsert_record(
@@ -117,10 +117,10 @@ def test_reranker_can_reject_weak_generic_query_candidates(tmp_path):
     )
     store.upsert_record(
         _record(
-            "guard_proxy",
-            "guard-proxy current status after SPKI docs cleanup.",
-            tags=["guard-proxy"],
-            entities=["guard-proxy"],
+            "acme_proxy",
+            "acme-proxy current status after API docs cleanup.",
+            tags=["acme-proxy"],
+            entities=["acme-proxy"],
         )
     )
 
@@ -140,9 +140,9 @@ def test_reranker_score_is_exposed_in_debug_output(tmp_path):
     store.upsert_record(
         _record(
             "framework",
-            "Framework Desktop plan: experiment with llama.cpp, OpenBSD, and Vulkan.",
+            "Atlas Mini Workstation plan: experiment with llama.cpp, OpenBSD, and Vulkan.",
             tags=["hardware", "framework"],
-            entities=["Framework Desktop"],
+            entities=["Atlas Mini Workstation"],
         )
     )
 
@@ -151,6 +151,6 @@ def test_reranker_score_is_exposed_in_debug_output(tmp_path):
         vector_backend=FakeVectorBackend(),
         reranker_backend=FakeReranker(),
         reranker_min_score=0.01,
-    ).debug_search("Framework Desktop", limit=5)
+    ).debug_search("Atlas Mini Workstation", limit=5)
 
     assert debug["selected"][0].reranker_score == 0.04

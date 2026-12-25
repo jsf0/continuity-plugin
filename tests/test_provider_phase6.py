@@ -6,7 +6,7 @@ from continuity import ContinuityProvider
 
 
 def test_on_session_end_updates_project_capsule(tmp_path: Path, monkeypatch) -> None:
-    project_dir = tmp_path / "guard-proxy"
+    project_dir = tmp_path / "acme-proxy"
     project_dir.mkdir()
     monkeypatch.setenv("TERMINAL_CWD", str(project_dir))
     provider = ContinuityProvider()
@@ -24,7 +24,7 @@ def test_on_session_end_updates_project_capsule(tmp_path: Path, monkeypatch) -> 
                 "role": "assistant",
                 "content": "Lesson learned: patch lint can falsely report Rust 2015 async errors.",
             },
-            {"role": "assistant", "content": "Decision: do not add auth layer to guard-proxy."},
+            {"role": "assistant", "content": "Decision: do not add auth layer to acme-proxy."},
         ]
     )
 
@@ -32,7 +32,7 @@ def test_on_session_end_updates_project_capsule(tmp_path: Path, monkeypatch) -> 
     capsules = [record for record in records if record.kind == "active_project_state"]
     assert len(capsules) == 1
     capsule = capsules[0]
-    assert capsule.scope_project == "guard-proxy"
+    assert capsule.scope_project == "acme-proxy"
     assert "patch lint can falsely report" in capsule.summary
     assert "do not add auth layer" in capsule.summary
 

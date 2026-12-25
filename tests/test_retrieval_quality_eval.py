@@ -12,23 +12,23 @@ def _seeded_store(tmp_path: Path) -> ContinuityStore:
     store.migrate()
     records = [
         ContextRecord.new(
-            id="raptor_boat_setup",
+            id="van_camper_setup",
             kind="user_preference",
             title="Hermes user memory",
             summary=(
-                "User has a 2018 Ford Raptor and likely has backyard space suitable "
-                "for storing a small trailerable boat/catamaran."
+                "User has a 2019 Cedar Ridge Utility Van and likely has backyard space suitable "
+                "for storing a small trailerable camper/camper."
             ),
             confidence=0.9,
             importance=0.75,
             trust_level="built_in_memory_mirror",
         ),
         ContextRecord.new(
-            id="guard_proxy_old_root",
+            id="acme_proxy_old_root",
             kind="project_convention",
             title="Hermes global memory",
             summary=(
-                "guard-proxy status 2026-05-02: HEAD cc78de9, tracked tree clean. "
+                "acme-proxy status 2026-05-02: HEAD cc78de9, tracked tree clean. "
                 "Linux gates pass. OpenBSD gates pass. Production verdict strong/staging-ready."
             ),
             scope_project="root",
@@ -37,11 +37,11 @@ def _seeded_store(tmp_path: Path) -> ContinuityStore:
             trust_level="built_in_memory_mirror",
         ),
         ContextRecord.new(
-            id="framework_desktop",
+            id="atlas_workstation",
             kind="environment_fact",
             title="Hermes global memory",
             summary=(
-                "Framework Desktop plan: experiment with llama.cpp, ideally OpenBSD + Vulkan, "
+                "Atlas Mini Workstation plan: experiment with llama.cpp, ideally OpenBSD + Vulkan, "
                 "and evaluate local models as GPT-5.5 replacements for Hermes-agent."
             ),
             confidence=0.9,
@@ -74,25 +74,25 @@ def _ids_for(query: str, tmp_path: Path, *, scope_project: str | None = "root") 
     return [hit.record.id for hit in retriever.search(query, scope_project=scope_project, limit=3)]
 
 
-def test_boat_towing_query_retrieves_raptor_not_guard_proxy(tmp_path: Path) -> None:
-    ids = _ids_for("what kinds of boats can i tow with my setup?", tmp_path)
+def test_camper_towing_query_retrieves_van_not_acme_proxy(tmp_path: Path) -> None:
+    ids = _ids_for("what kinds of campers can i tow with my setup?", tmp_path)
 
-    assert "raptor_boat_setup" in ids[:3]
-    assert "guard_proxy_old_root" not in ids[:3]
-
-
-def test_framework_query_retrieves_framework_not_raptor(tmp_path: Path) -> None:
-    ids = _ids_for("what should I do first when my Framework Desktop arrives?", tmp_path)
-
-    assert "framework_desktop" in ids[:3]
-    assert "raptor_boat_setup" not in ids[:3]
+    assert "van_camper_setup" in ids[:3]
+    assert "acme_proxy_old_root" not in ids[:3]
 
 
-def test_guard_proxy_query_retrieves_guard_proxy_not_raptor(tmp_path: Path) -> None:
-    ids = _ids_for("what is the current guard-proxy status?", tmp_path)
+def test_framework_query_retrieves_framework_not_van(tmp_path: Path) -> None:
+    ids = _ids_for("what should I do first when my Atlas Mini Workstation arrives?", tmp_path)
 
-    assert "guard_proxy_old_root" in ids[:3]
-    assert "raptor_boat_setup" not in ids[:3]
+    assert "atlas_workstation" in ids[:3]
+    assert "van_camper_setup" not in ids[:3]
+
+
+def test_acme_proxy_query_retrieves_acme_proxy_not_van(tmp_path: Path) -> None:
+    ids = _ids_for("what is the current acme-proxy status?", tmp_path)
+
+    assert "acme_proxy_old_root" in ids[:3]
+    assert "van_camper_setup" not in ids[:3]
 
 
 def test_memory_meta_query_suppresses_generic_mirror_records(tmp_path: Path) -> None:
@@ -103,5 +103,5 @@ def test_memory_meta_query_suppresses_generic_mirror_records(tmp_path: Path) -> 
     )
 
     assert ids[0] == "continuity_noise_tuning"
-    assert "framework_desktop" not in ids[:3]
-    assert "raptor_boat_setup" not in ids[:3]
+    assert "atlas_workstation" not in ids[:3]
+    assert "van_camper_setup" not in ids[:3]

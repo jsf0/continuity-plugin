@@ -25,10 +25,10 @@ def _record(record_id: str = "r_fact", **overrides: object) -> ContextRecord:
     values: dict[str, object] = {
         "id": record_id,
         "kind": "user_fact",
-        "title": "User is a Byzantine Catholic",
-        "summary": "User is a Byzantine Catholic.",
+        "title": "User is a marathon runner",
+        "summary": "User is a marathon runner.",
         "tags": [],
-        "entities": ["Byzantine Catholic"],
+        "entities": ["marathon runner"],
         "confidence": 0.9,
         "importance": 0.75,
         "trust_level": "built_in_memory_mirror",
@@ -48,36 +48,36 @@ def _store(tmp_path: Path, records: list[ContextRecord]) -> ContinuityStore:
 def test_tag_guidance_is_present_in_prompt_and_add_schema() -> None:
     guidance = _continuity_system_guidance()
     assert "Record tagging:" in guidance
-    assert "religion/faith" in guidance
+    assert "fitness/running" in guidance
     tags_schema = CONTINUITY_ADD_SCHEMA["parameters"]["properties"]["tags"]
     assert "future query" in tags_schema["description"]
-    assert "religion/faith" in tags_schema["description"]
+    assert "fitness/running" in tags_schema["description"]
 
 
 def test_validate_tag_suggestions_filters_generic_existing_and_caps() -> None:
     batch = [_record(tags=["vehicle"])]
     raw = {
         "r_fact": [
-            "religion",
+            "fitness",
             "vehicle",
             "user",
-            "faith",
-            "christianity",
+            "running",
+            "sport",
             "extra",
             7,
         ],
-        "unknown_record": ["religion"],
+        "unknown_record": ["fitness"],
     }
 
     validated = validate_tag_suggestions(raw, batch, max_tags=3)
 
-    assert validated == {"r_fact": ["religion", "faith", "christianity"]}
+    assert validated == {"r_fact": ["fitness", "running", "sport"]}
 
 
 def test_parse_llm_json_response_accepts_code_fences() -> None:
-    parsed = parse_llm_json_response('```json\n{"r_fact": ["religion", "faith"]}\n```')
+    parsed = parse_llm_json_response('```json\n{"r_fact": ["fitness", "running"]}\n```')
 
-    assert parsed == {"r_fact": ["religion", "faith"]}
+    assert parsed == {"r_fact": ["fitness", "running"]}
 
 
 def test_frequency_guard_rejects_tags_that_would_become_corpus_generic(tmp_path: Path) -> None:
@@ -100,22 +100,22 @@ def test_apply_tag_suggestions_updates_tags_provenance_and_search(tmp_path: Path
 
     applied = apply_tag_suggestions(
         store,
-        {"r_fact": ["religion", "faith"]},
+        {"r_fact": ["fitness", "running"]},
         model="test-model",
     )
 
-    assert applied[0]["tags_added"] == ["religion", "faith"]
+    assert applied[0]["tags_added"] == ["fitness", "running"]
     updated = store.get_record("r_fact")
     assert updated is not None
-    assert "religion" in updated.tags
-    assert "faith" in updated.tags
-    assert "religion" in (updated.embedding_text or "")
+    assert "fitness" in updated.tags
+    assert "running" in updated.tags
+    assert "fitness" in (updated.embedding_text or "")
     provenance = updated.quality["tag_enrichment"]
     assert provenance["source"] == "llm_tag_enrichment"
     assert provenance["model"] == "test-model"
-    assert provenance["tags_added"] == ["religion", "faith"]
+    assert provenance["tags_added"] == ["fitness", "running"]
 
-    hits = ContinuityRetriever(store).search("religion", limit=3)
+    hits = ContinuityRetriever(store).search("fitness", limit=3)
 
     assert any(hit.record.id == "r_fact" for hit in hits)
 
@@ -127,7 +127,7 @@ def test_run_tag_enrichment_batches_and_is_idempotent(tmp_path: Path) -> None:
     def llm(messages: list[dict[str, str]]) -> dict[str, list[str]]:
         calls.append(messages)
         payload = json.loads(messages[1]["content"])
-        return {item["id"]: ["religion", "faith"] for item in payload}
+        return {item["id"]: ["fitness", "running"] for item in payload}
 
     first = run_tag_enrichment(
         store,
@@ -148,7 +148,7 @@ def test_run_tag_enrichment_batches_and_is_idempotent(tmp_path: Path) -> None:
     assert first["applied_count"] == 2
     assert first["batch_count"] == 2
     assert len(calls) == 2
-    assert "religion" in build_tag_messages([_record()])[0]["content"]
+    assert "fitness" in build_tag_messages([_record()])[0]["content"]
     assert second["selected_count"] == 0
     assert second["applied_count"] == 0
     assert len(calls) == 2
@@ -159,7 +159,7 @@ def test_run_tag_enrichment_dry_run_does_not_mutate_or_mark_state(tmp_path: Path
 
     result = run_tag_enrichment(
         store,
-        llm=lambda messages: {"r_fact": ["religion"]},
+        llm=lambda messages: {"r_fact": ["fitness"]},
         model="test-model",
         dry_run=True,
     )
@@ -168,13 +168,13 @@ def test_run_tag_enrichment_dry_run_does_not_mutate_or_mark_state(tmp_path: Path
     assert result["selected_count"] == 1
     assert result["applied_count"] == 1
     assert updated is not None
-    assert "religion" not in updated.tags
+    assert "fitness" not in updated.tags
     assert store.get_state("tag_enrichment:last_run_at") is None
 
 
 def test_quality_backfill_preserves_tag_enrichment_provenance(tmp_path: Path) -> None:
     store = _store(tmp_path, [_record()])
-    apply_tag_suggestions(store, {"r_fact": ["religion"]}, model="test-model")
+    apply_tag_suggestions(store, {"r_fact": ["fitness"]}, model="test-model")
 
     clean_report = build_quality_backfill_report(store)
     assert clean_report.drift_count == 0
@@ -194,7 +194,7 @@ def test_quality_backfill_preserves_tag_enrichment_provenance(tmp_path: Path) ->
     assert updated is not None
     assert report.updated_count == 1
     assert "stale_warning" not in updated.quality.get("warnings", [])
-    assert updated.quality["tag_enrichment"]["tags_added"] == ["religion"]
+    assert updated.quality["tag_enrichment"]["tags_added"] == ["fitness"]
 
 
 def test_resolve_chat_settings_reads_config_and_env_file(tmp_path: Path, monkeypatch) -> None:

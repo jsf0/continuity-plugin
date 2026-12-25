@@ -239,11 +239,11 @@ class SourceRef:
 Examples:
 
 ```json
-{"type":"session","id":"2026-04-guard-proxy","range":"turns 44-59","label":"delegate timeout debugging"}
+{"type":"session","id":"2026-04-acme-proxy","range":"turns 44-59","label":"delegate timeout debugging"}
 ```
 
 ```json
-{"type":"file","uri":"~/src/guard-proxy/src/proxy.rs","label":"timeout handling implementation"}
+{"type":"file","uri":"~/src/acme-proxy/src/proxy.rs","label":"timeout handling implementation"}
 ```
 
 ### 5.3 Record kinds
@@ -453,7 +453,7 @@ Automatic prefetch output should be compact and deterministic:
 
 ```text
 Relevant continuity memory:
-1. [lesson_learned | project=guard-proxy | confidence=0.92]
+1. [lesson_learned | project=acme-proxy | confidence=0.92]
    delegate_task can return status:timeout with api_calls:0 after exactly 300s; repeated delegation may keep failing, so work inline.
    Sources: session:2026-04-... turns 44-59
 ```
@@ -508,7 +508,7 @@ Inputs:
 {
   "query": "delegate timeout",
   "limit": 5,
-  "scope_project": "guard-proxy"
+  "scope_project": "acme-proxy"
 }
 ```
 
@@ -735,13 +735,13 @@ Vector results provide candidates and a score component, but exact/entity/projec
 `tests/fixtures/continuity_memory/records.jsonl`:
 
 ```json
-{"id":"r_delegate_timeout","kind":"lesson_learned","scope_project":"guard-proxy","title":"delegate_task timeout before API calls","summary":"delegate_task can return status:timeout with api_calls:0 after exactly 300s; repeated delegation is usually wasteful, so work inline.","tags":["delegate_task","timeout","hermes"],"entities":["api_calls:0","300s"],"confidence":0.95,"importance":0.9}
+{"id":"r_delegate_timeout","kind":"lesson_learned","scope_project":"acme-proxy","title":"delegate_task timeout before API calls","summary":"delegate_task can return status:timeout with api_calls:0 after exactly 300s; repeated delegation is usually wasteful, so work inline.","tags":["delegate_task","timeout","hermes"],"entities":["api_calls:0","300s"],"confidence":0.95,"importance":0.9}
 ```
 
 `tests/fixtures/continuity_memory/queries.jsonl`:
 
 ```json
-{"query":"the subagent timed out without doing anything again","scope_project":"guard-proxy","must_include":["r_delegate_timeout"],"must_not_include":[],"top_k":3}
+{"query":"the subagent timed out without doing anything again","scope_project":"acme-proxy","must_include":["r_delegate_timeout"],"must_not_include":[],"top_k":3}
 ```
 
 ### 14.2 Metrics

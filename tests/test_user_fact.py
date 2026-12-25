@@ -19,7 +19,7 @@ def make_record(
     record_id: str = "r_user_fact",
     *,
     kind: str = "user_fact",
-    summary: str = "Joseph is a Byzantine Catholic.",
+    summary: str = "Avery is a marathon runner.",
     **overrides: object,
 ) -> ContextRecord:
     values: dict[str, object] = {
@@ -74,7 +74,7 @@ def test_memory_mirror_classifies_user_facts_and_preferences() -> None:
     fact = build_mirrored_memory_record(
         action="add",
         target="user",
-        content="User is a Byzantine Catholic.",
+        content="User is a marathon runner.",
         scope_project=None,
     )
     preference = build_mirrored_memory_record(
@@ -102,7 +102,7 @@ def test_continuity_add_accepts_user_fact_and_rejects_dead_kind_names(tmp_path: 
             "id": "r_added_user_fact",
             "kind": "user_fact",
             "title": "Vehicle",
-            "summary": "Joseph bought a 2002 Porsche 911 Carrera coupe with 25,000 miles.",
+            "summary": "Avery bought a 2019 Alder Ridge Ranger pickup with 30,000 miles.",
             "importance": 0.9,
         },
     )
@@ -121,12 +121,12 @@ def test_continuity_add_accepts_user_fact_and_rejects_dead_kind_names(tmp_path: 
 def test_user_fact_is_pinned_by_default(tmp_path: Path) -> None:
     provider = initialized_provider(tmp_path)
     assert provider._store is not None
-    provider._store.upsert_record(make_record(summary="User is a Byzantine Catholic."))
+    provider._store.upsert_record(make_record(summary="User is a marathon runner."))
 
     block = provider.system_prompt_block()
 
     assert "CONTINUITY PINNED MEMORY" in block
-    assert "- [user_fact] User is a Byzantine Catholic." in block
+    assert "- [user_fact] User is a marathon runner." in block
 
 
 def test_config_default_pinned_kinds_include_user_fact() -> None:
@@ -150,7 +150,7 @@ def test_user_fact_is_protected_from_age_based_staleness() -> None:
     lesson = make_record(
         "r_old_lesson",
         kind="lesson_learned",
-        summary="Old low-importance lesson about guard-proxy.",
+        summary="Old low-importance lesson about acme-proxy.",
         **old_timestamps,
     )
 
@@ -166,14 +166,14 @@ def test_project_capsule_includes_user_facts_section() -> None:
         [
             make_record(
                 "r_project_fact",
-                summary="Joseph operates the repo from a OpenBSD workstation.",
+                summary="Avery operates the repo from a Linux workstation.",
                 scope_project="repo",
             )
         ],
     )
 
     assert "User facts:" in capsule.summary
-    assert "OpenBSD workstation" in capsule.summary
+    assert "Linux workstation" in capsule.summary
 
 
 def test_personal_query_boosts_user_fact_record(tmp_path: Path) -> None:
@@ -181,15 +181,15 @@ def test_personal_query_boosts_user_fact_record(tmp_path: Path) -> None:
     store.migrate()
     store.upsert_record(
         make_record(
-            "r_faith",
-            title="Faith: Byzantine Catholic",
-            summary="Joseph is a Byzantine Catholic.",
-            tags=["faith", "byzantine", "catholic"],
-            entities=["Byzantine Catholic"],
+            "r_running",
+            title="Activity: marathon runner",
+            summary="Avery is a marathon runner.",
+            tags=["fitness", "running", "marathon"],
+            entities=["marathon runner"],
         )
     )
 
-    hits = ContinuityRetriever(store).search("what is my Byzantine Catholic faith", limit=3)
+    hits = ContinuityRetriever(store).search("what is my marathon running routine", limit=3)
 
-    assert [hit.record.id for hit in hits] == ["r_faith"]
+    assert [hit.record.id for hit in hits] == ["r_running"]
     assert "personal_query" in hits[0].reasons

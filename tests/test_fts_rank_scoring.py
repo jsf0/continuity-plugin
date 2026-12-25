@@ -60,8 +60,8 @@ def test_retriever_scores_better_fts_match_higher(tmp_path: Path) -> None:
     store.upsert_record(
         _record(
             "r_strong",
-            "Oil eval toolkit",
-            "Oil analysis. Oil ranking. Oil viscosity intervals for the WRX.",
+            "Oil analysis toolkit",
+            "Oil analysis. Oil ranking. Oil viscosity intervals for the Alder Ridge Ranger.",
         )
     )
     # Record B matches only a common filler word once.

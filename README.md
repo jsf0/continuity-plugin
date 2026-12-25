@@ -240,7 +240,7 @@ See [`docs/INSTALL.md`](docs/INSTALL.md) for detailed install, upgrade, rollback
 ### Optional LLM retrieval-tag enrichment
 
 `continuity_add` guidance asks the main model to include 1–3 tags in likely future
-query vocabulary (for example `religion`, `faith` for a religious affiliation).
+query vocabulary (for example `fitness`, `running` for an athletic hobby).
 For existing or mirrored records, an opt-in batch pass asks the main chat model
 for the same kind of tags:
 

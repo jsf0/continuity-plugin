@@ -54,7 +54,7 @@ def test_add_get_search_delete_record_tool_flow(tmp_path: Path) -> None:
             "kind": "lesson_learned",
             "title": "delegate_task timeout",
             "summary": "delegate_task can return status:timeout with api_calls:0 after exactly 300s.",
-            "scope_project": "guard-proxy",
+            "scope_project": "acme-proxy",
             "tags": ["delegate_task", "timeout"],
             "entities": ["api_calls:0", "300s"],
             "sources": [{"type": "session", "id": "s1", "range": "turns 1-2"}],
@@ -133,8 +133,8 @@ def test_continuity_add_enriches_literal_metadata_before_storage(tmp_path: Path)
         {
             "id": "r_manual_enriched",
             "kind": "project_convention",
-            "title": "OpenBSD guard-proxy deployment",
-            "summary": "guard-proxy deployment uses tag:openbsd and rcctl restart.",
+            "title": "OpenBSD acme-proxy deployment",
+            "summary": "acme-proxy deployment uses tag:openbsd and rcctl restart.",
             "tags": ["deployment"],
             "entities": [],
             "trust_level": "explicit_user",
@@ -144,7 +144,7 @@ def test_continuity_add_enriches_literal_metadata_before_storage(tmp_path: Path)
     assert payload["success"] is True
     record = payload["record"]
     assert "openbsd" in record["tags"]
-    assert "guard-proxy" in record["entities"]
+    assert "acme-proxy" in record["entities"]
     assert record["quality"]["score"] <= 1.0
 
 

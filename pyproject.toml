@@ -5,7 +5,7 @@ description = "Local-first structured continuity memory provider for Hermes Agen
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-authors = [{ name = "Joseph" }]
+authors = [{ name = "jsf0" }]
 keywords = ["hermes-agent", "memory", "rag", "sqlite", "llm"]
 classifiers = [
     "Development Status :: 3 - Alpha",

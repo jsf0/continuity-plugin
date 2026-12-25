@@ -9,9 +9,9 @@ def _record(**overrides) -> ContextRecord:
         "id": "r_quality",
         "kind": "project_convention",
         "title": "Guard proxy uses ruff and pytest",
-        "summary": "guard-proxy development uses ruff for linting and pytest for regression tests.",
+        "summary": "acme-proxy development uses ruff for linting and pytest for regression tests.",
         "tags": ["python", "testing"],
-        "entities": ["guard-proxy", "ruff", "pytest"],
+        "entities": ["acme-proxy", "ruff", "pytest"],
         "trust_level": "explicit_user",
     }
     values.update(overrides)
@@ -62,8 +62,8 @@ def test_assess_record_quality_flags_huge_entity_list() -> None:
 
 def test_enrich_record_metadata_merges_literal_entities_and_tags() -> None:
     record = _record(
-        title="OpenBSD guard-proxy deployment",
-        summary="guard-proxy uses tag:openbsd and rcctl restart during deployment.",
+        title="OpenBSD acme-proxy deployment",
+        summary="acme-proxy uses tag:openbsd and rcctl restart during deployment.",
         tags=["deployment"],
         entities=[],
     )
@@ -73,7 +73,7 @@ def test_enrich_record_metadata_merges_literal_entities_and_tags() -> None:
     assert "deployment" in enriched.tags
     assert "openbsd" in enriched.tags
     assert "OpenBSD" in enriched.entities
-    assert "guard-proxy" in enriched.entities
+    assert "acme-proxy" in enriched.entities
     assert assessment.derived_tag_count >= 1
     assert assessment.derived_entity_count >= 1
     assert enriched.quality["score"] == assessment.score

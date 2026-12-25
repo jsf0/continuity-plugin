@@ -15,7 +15,7 @@ def make_record(
     *,
     summary: str,
     kind: str = "lesson_learned",
-    scope_project: str | None = "guard-proxy",
+    scope_project: str | None = "acme-proxy",
     created_at: str = "2026-01-01T00:00:00Z",
     updated_at: str = "2026-01-01T00:00:00Z",
     status: str = "active",
@@ -29,10 +29,10 @@ def make_record(
             "id": record_id,
             "kind": kind,
             "scope_project": scope_project,
-            "title": "guard-proxy status",
+            "title": "acme-proxy status",
             "summary": summary,
-            "tags": ["guard-proxy", "status"],
-            "entities": ["guard-proxy"],
+            "tags": ["acme-proxy", "status"],
+            "entities": ["acme-proxy"],
             "confidence": 0.9,
             "importance": 0.8,
             "trust_level": "agent_observed",
@@ -65,7 +65,7 @@ def test_retriever_excludes_archived_and_expired_records_by_default(tmp_path: Pa
     store.upsert_record(
         make_record(
             "r_archived",
-            summary="guard-proxy stale archived SPKI docs memory",
+            summary="acme-proxy stale archived API docs memory",
             status="archived",
             stale_reason="superseded by newer project state",
             archived_at="2026-02-01T00:00:00Z",
@@ -74,18 +74,18 @@ def test_retriever_excludes_archived_and_expired_records_by_default(tmp_path: Pa
     store.upsert_record(
         make_record(
             "r_expired",
-            summary="guard-proxy expired SPKI docs memory",
+            summary="acme-proxy expired API docs memory",
             expires_at="2020-01-01T00:00:00Z",
         )
     )
-    store.upsert_record(make_record("r_active", summary="guard-proxy current SPKI docs memory"))
+    store.upsert_record(make_record("r_active", summary="acme-proxy current API docs memory"))
 
-    default_hits = ContinuityRetriever(store).search("guard-proxy SPKI docs", limit=10)
+    default_hits = ContinuityRetriever(store).search("acme-proxy API docs", limit=10)
     default_ids = [hit.record.id for hit in default_hits]
     assert default_ids == ["r_active"]
 
     stale_hits = ContinuityRetriever(store).search(
-        "guard-proxy SPKI docs", limit=10, include_stale=True
+        "acme-proxy API docs", limit=10, include_stale=True
     )
     assert {hit.record.id for hit in stale_hits} == {"r_active", "r_archived", "r_expired"}
 
@@ -93,7 +93,7 @@ def test_retriever_excludes_archived_and_expired_records_by_default(tmp_path: Pa
 def test_store_can_archive_and_restore_records(tmp_path: Path) -> None:
     store = ContinuityStore(tmp_path / "continuity.db")
     store.migrate()
-    store.upsert_record(make_record("r_old", summary="old guard-proxy status"))
+    store.upsert_record(make_record("r_old", summary="old acme-proxy status"))
 
     archived = store.archive_record("r_old", reason="superseded by r_new", superseded_by="r_new")
     assert archived is True
@@ -121,7 +121,7 @@ def test_prune_stale_dry_run_reports_older_project_state_without_mutating(tmp_pa
         make_record(
             "r_old_state",
             kind="active_project_state",
-            summary="guard-proxy old head cc78de9",
+            summary="acme-proxy old head cc78de9",
             created_at="2026-01-01T00:00:00Z",
             updated_at="2026-01-01T00:00:00Z",
         )
@@ -130,7 +130,7 @@ def test_prune_stale_dry_run_reports_older_project_state_without_mutating(tmp_pa
         make_record(
             "r_new_state",
             kind="active_project_state",
-            summary="guard-proxy current head 4fd241e",
+            summary="acme-proxy current head 4fd241e",
             created_at="2026-02-01T00:00:00Z",
             updated_at="2026-02-01T00:00:00Z",
         )
@@ -155,7 +155,7 @@ def test_prune_stale_archive_marks_older_project_state_and_excludes_from_search(
         make_record(
             "r_old_state",
             kind="active_project_state",
-            summary="guard-proxy old head cc78de9",
+            summary="acme-proxy old head cc78de9",
             created_at="2026-01-01T00:00:00Z",
             updated_at="2026-01-01T00:00:00Z",
         )
@@ -164,7 +164,7 @@ def test_prune_stale_archive_marks_older_project_state_and_excludes_from_search(
         make_record(
             "r_new_state",
             kind="active_project_state",
-            summary="guard-proxy current head 4fd241e",
+            summary="acme-proxy current head 4fd241e",
             created_at="2026-02-01T00:00:00Z",
             updated_at="2026-02-01T00:00:00Z",
         )
@@ -179,7 +179,7 @@ def test_prune_stale_archive_marks_older_project_state_and_excludes_from_search(
     assert old_record.status == "archived"
     assert old_record.superseded_by == "r_new_state"
 
-    search_result = call(provider, "continuity_search", {"query": "guard-proxy head", "limit": 10})
+    search_result = call(provider, "continuity_search", {"query": "acme-proxy head", "limit": 10})
     assert [item["id"] for item in search_result["results"]] == ["r_new_state"]
 
 
@@ -240,7 +240,7 @@ def test_prune_stale_does_not_supersede_distinct_mirrors_with_generic_titles() -
 def test_archive_and_restore_tools_control_retrieval_visibility(tmp_path: Path) -> None:
     provider = initialized_provider(tmp_path)
     assert provider._store is not None
-    provider._store.upsert_record(make_record("r_visible", summary="guard-proxy visible memory"))
+    provider._store.upsert_record(make_record("r_visible", summary="acme-proxy visible memory"))
 
     archived = call(
         provider,

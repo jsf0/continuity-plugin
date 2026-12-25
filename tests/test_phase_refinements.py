@@ -97,7 +97,7 @@ def test_auto_edges_require_meaningful_overlap_not_generic_mirror_boilerplate(tm
     store.migrate()
     mirror_a = _record(
         "mirror_a",
-        "Framework Desktop arrived for llama.cpp experiments.",
+        "Atlas Mini Workstation arrived for llama.cpp experiments.",
         title="Hermes global memory",
         kind="environment_fact",
         tags=["built_in_memory", "memory_target:memory", "environment_fact"],
@@ -106,7 +106,7 @@ def test_auto_edges_require_meaningful_overlap_not_generic_mirror_boilerplate(tm
     )
     mirror_b = _record(
         "mirror_b",
-        "guard-proxy status update after docs cleanup.",
+        "acme-proxy status update after docs cleanup.",
         title="Hermes global memory",
         kind="environment_fact",
         tags=["built_in_memory", "memory_target:memory", "environment_fact"],
@@ -137,7 +137,7 @@ def test_project_capsule_excludes_global_user_preferences_archived_and_long_unre
         ),
         _record(
             "root_decision",
-            "Long unrelated guard-proxy decision. " * 80,
+            "Long unrelated acme-proxy decision. " * 80,
             kind="decision",
             scope_project="root",
         ),
@@ -154,7 +154,7 @@ def test_project_capsule_excludes_global_user_preferences_archived_and_long_unre
 
     assert "Repo-specific pitfall" in capsule.summary
     assert "personal hardware" not in capsule.summary
-    assert "guard-proxy" not in capsule.summary
+    assert "acme-proxy" not in capsule.summary
     assert "Archived repo fact" not in capsule.summary
     assert len(capsule.summary) < 1200
     assert [source.id for source in capsule.sources] == ["repo_lesson"]

@@ -94,9 +94,9 @@ def test_tier_floor_rejects_off_domain_matches(tmp_path: Path) -> None:
 def test_tier_bypasses_reranker_gate(tmp_path: Path) -> None:
     """Semantic candidates must not be killed by a cold cross-encoder.
 
-    Spike data (Nov 2026): the reranker scored the gold WRX record 0.164 on
+    Spike data (Nov 2026): the reranker scored the gold Alder Ridge Ranger record 0.164 on
     'for my car what do i need to watch for?' — barely above the 0.15 floor —
-    while scoring llama-server records 0.94 on an animal question. The tier's
+    while scoring model-server records 0.94 on an animal question. The tier's
     contract is 'offered, not asserted'; the cross-encoder is the wrong judge
     for vector-bridged pairs.
     """
@@ -108,16 +108,19 @@ def test_tier_bypasses_reranker_gate(tmp_path: Path) -> None:
         def rerank(self, query: str, records: list[ContextRecord]) -> list[VectorHit]:
             return [VectorHit(r.id, 0.001) for r in records]  # reject everything
 
-    store = _store_with(tmp_path, [_record("r_wrx", "user_preference", "WRX", "subaru sti")])
+    store = _store_with(
+        tmp_path,
+        [_record("r_ranger", "user_preference", "Alder Ridge Ranger", "alder ridge ranger")],
+    )
     retriever = ContinuityRetriever(
         store,
-        vector_backend=StubVectorBackend([VectorHit("r_wrx", 0.7)]),
+        vector_backend=StubVectorBackend([VectorHit("r_ranger", 0.7)]),
         reranker_backend=ColdReranker(),
     )
 
     d = retriever.debug_search("what car do I drive", limit=3)
     offered = [c for c in d["selected"] if c.retrieval_role == "semantic_candidate"]
-    assert [c.record.id for c in offered] == ["r_wrx"]
+    assert [c.record.id for c in offered] == ["r_ranger"]
 
 
 def test_tier_disabled_restores_strict_gate(tmp_path: Path) -> None:

@@ -4,7 +4,7 @@ Observed live (Nov 2026): the pipeline's remaining noise and misses both
 funneled through the cross-encoder stage.
 
 1. bge-reranker-base under-scored terse records that genuinely answered a
-   query (oil-eval records at 0.0027 for an oil question) while scoring
+   query (vehicle-maintenance records at 0.0027 for an oil question) while scoring
    records that merely quoted query words highly.  Strong bm25 matches now
    earn a reranker bypass (strong_fts_anchor).
 2. The association-graph stage ran after reranking and un-rejected ANY
@@ -77,8 +77,8 @@ def test_strong_fts_match_survives_cold_reranker(tmp_path: Path) -> None:
     store.upsert_record(
         _record(
             "r_oil",
-            "Oil eval toolkit",
-            "Oil analysis. Oil ranking. Oil viscosity intervals for the WRX EJ257.",
+            "Oil analysis toolkit",
+            "Oil analysis. Oil ranking. Oil viscosity intervals for the Alder Ridge Ranger 2.5L.",
         )
     )
 
@@ -156,7 +156,7 @@ def test_graph_respects_near_zero_reranker_verdicts(tmp_path: Path) -> None:
     store.upsert_record(
         _record(
             "r_seed",
-            "Oil eval toolkit",
+            "Oil analysis toolkit",
             "Oil analysis. Oil ranking. Oil viscosity intervals.",
             tags=["oil"],
         )
