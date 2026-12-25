@@ -6,29 +6,9 @@ Start with the defaults. Tune only when you see a concrete symptom, and use `con
 
 ## Recommended first-install config
 
-This stays dependency-free while enabling local hashed vectors and graph rescue:
-
-```yaml
-memory:
-  provider: continuity
-  continuity:
-    max_records: 5
-    max_chars: 1800
-    min_score: 0.1
-    include_sources: true
-    include_scores: false
-
-    vector:
-      enabled: true
-      backend: sqlite-hash
-
-    reranker:
-      enabled: false
-      backend: none
-
-    association_graph:
-      enabled: true
-```
+The recommended dependency-free starter is maintained in
+[`examples/config/conservative.yaml`](../examples/config/conservative.yaml).
+It enables local hashed vectors and graph rescue with no ML dependencies.
 
 ## How to debug before changing settings
 

@@ -7,6 +7,15 @@ memory:
   provider: continuity
 ```
 
+## Example configurations
+
+Two copy-pasteable `memory:` blocks are maintained in `examples/config/`:
+
+- [`conservative.yaml`](../examples/config/conservative.yaml) — dependency-free starter: SQLite FTS, local hashed vectors, association graph, and Tier 0 pinned records; no neural embeddings or reranker.
+- [`realistic.yaml`](../examples/config/realistic.yaml) — the live CPU-only advanced configuration with `mixedbread-ai/mxbai-embed-large-v1` embeddings and `mixedbread-ai/mxbai-rerank-base-v2` reranking (`min_score: 0.15`). Requires `sentence-transformers` and `torch` in the Hermes runtime environment.
+
+For a fresh config, copy `conservative.yaml` to `${HERMES_HOME:-~/.hermes}/config.yaml`; for an existing config, merge only the `memory:` block. `./scripts/install.sh --print-config conservative|realistic` prints either example to stdout. The rest of this document describes every option and its default.
+
 Hermes loads the `memory.continuity` section from the active profile's native
 configuration. Direct tests may optionally pass `continuity_config`; Hermes itself
 normally does not pass that kwarg. The intended YAML shape is:

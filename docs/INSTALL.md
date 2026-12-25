@@ -71,47 +71,16 @@ hermes plugins enable continuity
 > `plugins: enabled: [continuity]` entry), so the omission fails silently:
 > continuity tools never appear and no memory is stored.
 
-Recommended dependency-free first-install config:
+Ready-to-use configuration examples live in `examples/config/`:
 
-```yaml
-memory:
-  provider: continuity
-  continuity:
-    max_records: 5
-    max_chars: 1800
-    min_score: 0.1
-    include_sources: true
-    include_scores: false
+- `examples/config/conservative.yaml` — recommended dependency-free first install: local hashed vectors, association graph, Tier 0 pins, with neural models disabled.
+- `examples/config/realistic.yaml` — live CPU-only advanced config with `sentence-transformers` embeddings and reranker.
 
-    # Dependency-free local vectors. Good default for first install.
-    vector:
-      enabled: true
-      backend: sqlite-hash
+For a fresh `~/.hermes/config.yaml` you can copy the conservative example; if the file already exists, merge only the `memory:` block. Preview either example with:
 
-    # Optional: enable only after installing sentence-transformers dependencies.
-    reranker:
-      enabled: false
-      backend: none
-
-    association_graph:
-      enabled: true
-
-    # Tier 0 memory: tiny, high-trust continuity records pinned every turn.
-    pinned_system_prompt:
-      enabled: true
-      include_records: true
-      max_chars: 1200
-      max_records: 5
-      kinds: [user_preference, user_fact, project_convention]
-      min_importance: 0.75
-
-    # Optional maintenance cycle. Manual continuity_dream works regardless;
-    # scheduled checks run only when Hermes initializes or processes turns.
-    dream:
-      enabled: false
-      schedule: "03:30"
-      timezone: "UTC"
-      mode: report
+```bash
+./scripts/install.sh --print-config conservative
+./scripts/install.sh --print-config realistic
 ```
 
 Then restart Hermes or start a new session.
@@ -307,22 +276,7 @@ The default install does not require ML dependencies. To experiment with `senten
 uv sync --extra embeddings --dev
 ```
 
-Then configure, for example:
-
-```yaml
-memory:
-  provider: continuity
-  continuity:
-    vector:
-      enabled: true
-      backend: sentence-transformers
-      embedding_model: mixedbread-ai/mxbai-embed-large-v1
-    reranker:
-      enabled: true
-      backend: sentence-transformers
-      model: mixedbread-ai/mxbai-rerank-base-v2
-      min_score: 0.15
-```
+Then use the [`examples/config/realistic.yaml`](../examples/config/realistic.yaml) example, which enables `mixedbread-ai/mxbai-embed-large-v1` embeddings and `mixedbread-ai/mxbai-rerank-base-v2` reranking (`min_score: 0.15`). For a normal plugin install, install the same optional packages into the Python environment that runs Hermes and verify in a new session that `continuity_status` reports `vector_available: true` and `reranker_available: true`.
 
 Use `sqlite-hash` first unless you specifically need neural retrieval.
 

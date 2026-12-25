@@ -1,0 +1,44 @@
+# Hermes Continuity Memory — realistic advanced configuration
+#
+# Captured from a working CPU-only deployment with 400+ stored records. It
+# enables local neural embeddings and reranking using the evaluated mxbai
+# models. This requires the optional `embeddings` extra (sentence-transformers
+# + torch) to be installed in the Python environment that runs Hermes:
+#   uv sync --extra embeddings --dev   # development checkout
+# Model downloads happen on first use; the initial index embeds existing
+# records and later restarts only embed new or changed records.
+#
+# Fields not listed here use the defaults documented in docs/CONFIGURATION.md.
+# Merge this `memory:` block into ${HERMES_HOME:-~/.hermes}/config.yaml, then:
+#   hermes plugins enable continuity   # required alongside memory.provider
+# Restart Hermes or start a new session afterwards.
+memory:
+  provider: continuity
+  continuity:
+    max_records: 5
+    max_chars: 1800
+    min_score: 0.1
+    include_sources: true
+    include_scores: false
+
+    vector:
+      enabled: true
+      backend: sentence-transformers
+      embedding_model: mixedbread-ai/mxbai-embed-large-v1
+
+    reranker:
+      enabled: true
+      backend: sentence-transformers
+      model: mixedbread-ai/mxbai-rerank-base-v2
+      min_score: 0.15
+
+    association_graph:
+      enabled: true
+
+    pinned_system_prompt:
+      enabled: true
+      include_records: true
+      max_chars: 1200
+      max_records: 5
+      kinds: [user_preference, user_fact, project_convention]
+      min_importance: 0.75

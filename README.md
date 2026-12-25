@@ -151,32 +151,19 @@ hermes plugins enable continuity
 
 That is enough for a first install. The built-in defaults enable conservative retrieval, provider guidance, association-graph search, and a tiny Tier 0 pinned-memory prompt. Optional vector retrieval is **off** unless you enable it.
 
-Recommended dependency-free config if you want local hashed vectors enabled immediately:
+### Example configurations
 
-```yaml
-memory:
-  provider: continuity
-  continuity:
-    max_records: 5
-    max_chars: 1800
-    min_score: 0.1
-    include_sources: true
-    include_scores: false
-    vector:
-      enabled: true
-      backend: sqlite-hash
-    reranker:
-      enabled: false
-      backend: none
-    association_graph:
-      enabled: true
-    pinned_system_prompt:
-      enabled: true
-      include_records: true
-      max_chars: 1200
-      max_records: 5
-      kinds: [user_preference, user_fact, project_convention]
-      min_importance: 0.75
+Two ready-to-use `memory:` blocks live in [`examples/config/`](examples/config/):
+
+- [`conservative.yaml`](examples/config/conservative.yaml) — dependency-free starter with local hashed vectors, association graph, and Tier 0 pins; no neural models or extra packages. Recommended for a first install.
+- [`realistic.yaml`](examples/config/realistic.yaml) — the configuration used by a live CPU-only deployment with 400+ records: `mixedbread-ai/mxbai-embed-large-v1` embeddings plus `mixedbread-ai/mxbai-rerank-base-v2` reranking (`min_score: 0.15`).
+
+For a fresh config, copy the conservative example; for an existing config, merge only the `memory:` block so other sections remain intact:
+
+```bash
+cp examples/config/conservative.yaml ~/.hermes/config.yaml
+# Preview either example on stdout:
+./scripts/install.sh --print-config realistic
 ```
 
 After updating config, restart Hermes or start a new session. Then ask Hermes to run:
@@ -218,22 +205,12 @@ Use the dependency-free install first unless you specifically need neural retrie
 uv sync --extra embeddings --dev
 ```
 
-Then configure:
+Then use [`examples/config/realistic.yaml`](examples/config/realistic.yaml), which is the live CPU-only configuration with both backends enabled:
 
-```yaml
-memory:
-  provider: continuity
-  continuity:
-    vector:
-      enabled: true
-      backend: sentence-transformers
-      embedding_model: mixedbread-ai/mxbai-embed-large-v1
-    reranker:
-      enabled: true
-      backend: sentence-transformers
-      model: mixedbread-ai/mxbai-rerank-base-v2
-      min_score: 0.15
-```
+- `vector.backend: sentence-transformers` with `embedding_model: mixedbread-ai/mxbai-embed-large-v1`
+- `reranker.backend: sentence-transformers` with `model: mixedbread-ai/mxbai-rerank-base-v2` and `min_score: 0.15`
+
+The optional packages must be importable by the Python environment that runs Hermes; verify in a new session with `continuity_status` (`vector_available: true`, `reranker_available: true`).
 
 > **Embedding model note.** A labeled bake-off on a real 77-record continuity
 > corpus (Nov 2026; 18 paraphrase-style queries, per-model query prefixes,

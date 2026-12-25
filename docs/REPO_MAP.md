@@ -212,12 +212,15 @@ scripts; see `docs/OPERATIONS.md`.
 ## Examples
 
 ```text
+examples/config/README.md
+examples/config/conservative.yaml
+examples/config/realistic.yaml
 examples/demo_memory/records.jsonl
 examples/demo_memory/queries.jsonl
 examples/demo_memory/README.md
 ```
 
-Synthetic, public demo records and expected retrieval queries. These fixtures are intentionally not real user memory.
+Copy-pasteable conservative and realistic Hermes continuity configurations, plus synthetic public demo records and expected retrieval queries. These fixtures are intentionally not real user memory.
 
 ## Tests
 

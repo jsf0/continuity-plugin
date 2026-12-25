@@ -1,0 +1,46 @@
+# Hermes Continuity Memory — conservative starter configuration
+#
+# Dependency-free and safe for a first install: SQLite FTS plus local hashed
+# vectors, with neural embeddings/reranking disabled. No model downloads or
+# extra Python packages are required.
+#
+# Merge this `memory:` block into ${HERMES_HOME:-~/.hermes}/config.yaml, then:
+#   hermes plugins enable continuity   # required alongside memory.provider
+# Restart Hermes or start a new session afterwards.
+memory:
+  provider: continuity
+  continuity:
+    max_records: 5
+    max_chars: 1800
+    min_score: 0.1
+    include_sources: true
+    include_scores: false
+
+    # Dependency-free local vectors: good default for first install.
+    vector:
+      enabled: true
+      backend: sqlite-hash
+
+    # Neural reranking is optional and off in this conservative profile.
+    reranker:
+      enabled: false
+      backend: none
+
+    association_graph:
+      enabled: true
+
+    # Tier 0 memory: tiny, high-trust records pinned every turn.
+    pinned_system_prompt:
+      enabled: true
+      include_records: true
+      max_chars: 1200
+      max_records: 5
+      kinds: [user_preference, user_fact, project_convention]
+      min_importance: 0.75
+
+    # Scheduled dream checks stay off by default; continuity_dream still works.
+    dream:
+      enabled: false
+      schedule: "03:30"
+      timezone: "UTC"
+      mode: report

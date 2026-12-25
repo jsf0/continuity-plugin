@@ -25,6 +25,11 @@ behavior while the provider API is still stabilizing.
   semantic-candidate behavior and missing configuration options, fixed
   backup/restore commands for checkout and installed-plugin installs, and
   updated the release version checklist.
+- Added canonical `examples/config/conservative.yaml` and
+  `examples/config/realistic.yaml` configurations, with `scripts/install.sh
+  --print-config conservative|realistic` to print either example and installer
+  output pointing to both. README, INSTALL, CONFIGURATION, and TUNING now
+  reference these files instead of duplicating config blocks.
 
 ## 0.6.0 — 2026-12-24
 
