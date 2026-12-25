@@ -53,6 +53,7 @@ memory:
     association_graph:
       enabled: true
       edge_creation_threshold: 0.25
+      candidate_limit: 250
       out_degree_cap: 20
       hop_decay: 0.6
       activation_threshold: 0.3
@@ -70,6 +71,11 @@ memory:
       personal_project: true
       activation_anchor: true
       strong_personal_anchor_reranker_bypass: true
+      strong_fts_anchor_reranker_bypass: true
+      graph_inclusion_respects_reranker: true
+      graph_reranker_respect_floor: 0.005
+      self_referential_echo_penalty: true
+      self_referential_echo_weight: 1.0
 
     pinned_system_prompt:
       enabled: true
@@ -232,9 +238,11 @@ Examples:
 
 ```text
 hash-v1
-BAAI/bge-small-en-v1.5
 mixedbread-ai/mxbai-embed-large-v1
+BAAI/bge-small-en-v1.5
 ```
+
+The `sentence-transformers` backend encodes queries with no query prefix. Prefix-free models such as `mixedbread-ai/mxbai-embed-large-v1` are recommended; the bge family performs best with a query-side prefix and therefore runs below its evaluated quality unless a prefix-aware backend is added.
 
 ### `vector.batch_size`
 
@@ -268,11 +276,13 @@ cross-encoder
 
 ### `reranker.model`
 
-Cross-encoder model name. Common local default:
+Cross-encoder model name. Recommended calibrated model:
 
 ```text
-BAAI/bge-reranker-base
+mixedbread-ai/mxbai-rerank-base-v2
 ```
+
+Use `min_score: 0.15` with it. `BAAI/bge-reranker-base` is a smaller alternative but under-scored terse metadata records in the Nov 2026 evaluation; re-measure on your own corpus.
 
 ### `reranker.min_score`
 
@@ -299,6 +309,8 @@ logits and is the default for standard single-logit models. `identity` is for
 models that already return probabilities in the 0..1 range.
 
 Default: `sigmoid`.
+
+## Semantic-candidate options
 
 ### `semantic_candidates.enabled`
 
@@ -339,6 +351,12 @@ Default: `true`.
 Minimum deterministic overlap score for creating an association edge between records.
 
 Default: `0.25`.
+
+### `association_graph.candidate_limit`
+
+Maximum existing records scanned as association-edge candidates when a record is inserted or updated.
+
+Default: `250`.
 
 ### `association_graph.out_degree_cap`
 
@@ -421,10 +439,11 @@ Plain English:
 - If vector-only paraphrases are useful but show `weak_vector_only_without_anchor`, lower this a little.
 - If unrelated memories appear because neural similarity is too generous, raise this.
 - Prefer adding better tags/entities to important records before lowering this globally.
+- Exempt: matches selected for the semantic-candidate tier above `semantic_candidates.min_similarity` are offered as low-confidence candidates instead of being gated by this threshold.
 
 ### `retrieval_gates.weak_vector_only`
 
-Rejects vector-only candidates that fall below `min_vector_only_relevance`.
+Rejects vector-only candidates that fall below `min_vector_only_relevance` (semantic-candidate offers above `semantic_candidates.min_similarity` are exempt).
 
 Default: `true`.
 
@@ -509,6 +528,28 @@ Plain English:
 
 - If personal facts like vehicle/setup/preferences are rejected as `below_min_reranker_score` despite strong tag/entity matches, keep this enabled.
 - If personal records bypass the reranker too aggressively, disable this or improve tags/entities so only truly strong anchors match.
+
+### `retrieval_gates.strong_fts_anchor_reranker_bypass`
+
+Lets candidates with a strong FTS/lexical anchor (full-text score at least `0.7`) survive a low reranker score.
+
+Default: `true`.
+
+Plain English:
+
+- If exact-term matches are rejected as `below_min_reranker_score`, keep this enabled.
+- Disable only if lexical matches are bypassing the reranker too aggressively.
+
+### `retrieval_gates.graph_inclusion_respects_reranker` / `retrieval_gates.graph_reranker_respect_floor`
+
+Prevents association-graph inclusion from resurrecting a candidate the reranker explicitly rejected as near-zero. When `graph_inclusion_respects_reranker` is true, a rejected candidate whose `reranker_score` is below `graph_reranker_respect_floor` stays out; cold-but-nonzero scores at or above the floor remain rescuable by graph adjacency.
+
+Defaults: `true` / `0.005`.
+
+Plain English:
+
+- Keep enabled if graph neighbors re-introduce obviously unrelated records the reranker already scored near zero.
+- Raise the floor slightly only if low-scoring graph noise persists; set it to `0` to let any non-rejected neighbor through.
 
 ### `retrieval_gates.self_referential_echo_penalty` / `retrieval_gates.self_referential_echo_weight`
 
@@ -615,6 +656,12 @@ candidates. Both archive modes only soft-archive and never hard-delete. Every
 completed attempt, including report mode, advances the once-per-day schedule.
 
 Default: `report`.
+
+### `dream.max_archives_per_run`
+
+Maximum stale candidates inspected and archived per dream cycle.
+
+Default: `20`.
 
 ### `dream.run_on_initialize` / `dream.run_on_turn`
 

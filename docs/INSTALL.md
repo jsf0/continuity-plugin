@@ -135,6 +135,10 @@ Run the repository smoke test:
 ./scripts/smoke-test.sh
 ```
 
+If Hermes is not checked out at `$HOME/.hermes/hermes-agent`, set
+`HERMES_AGENT_HOME=/path/to/hermes-agent` to a real Hermes checkout with an
+installed virtual environment.
+
 Expected final line:
 
 ```text
@@ -224,7 +228,10 @@ uv run continuity-restore /path/to/continuity-backup-<UTC>.tar.gz
 ```
 
 The archive carries records, vectors, FTS, association graph, skill links,
-corpus data, and the `memory:` config block. See
+corpus data, and the verbatim `memory:` config block (other config sections and
+API keys are excluded). If the new machine has no checkout, use the
+installed-plugin form shown in
+[`docs/OPERATIONS.md`](OPERATIONS.md#backup) after `./scripts/install.sh`. See
 [`docs/OPERATIONS.md`](OPERATIONS.md#backup) for verification, `--dry-run`,
 `--show-config`, and in-place restore details.
 

@@ -65,7 +65,17 @@ jobs:
         run: |
           uv run python - <<'PY'
           import glob
+          import re
+          import tomllib
           import zipfile
+          from pathlib import Path
+
+          pyproject = tomllib.loads(Path("pyproject.toml").read_text())
+          expected_version = pyproject["project"]["version"]
+          for manifest in ("plugin.yaml", "continuity/plugin.yaml"):
+              text = Path(manifest).read_text()
+              pattern = rf"^version: {re.escape(expected_version)}$"
+              assert re.search(pattern, text, re.MULTILINE), manifest
 
           wheels = sorted(glob.glob("dist/*.whl"))
           assert wheels, "no wheel produced"
@@ -83,11 +93,20 @@ jobs:
                   if name.endswith("METADATA")
               )
               metadata = z.read(f"{dist_info}/METADATA").decode()
-              assert "Version: 0.3.0" in metadata
+              metadata_lines = metadata.splitlines()
+              assert f"Version: {expected_version}" in metadata_lines, (
+                  metadata_lines[:10]
+              )
+              wheel_manifest = z.read("continuity/plugin.yaml").decode()
+              assert re.search(
+                  rf"^version: {re.escape(expected_version)}$",
+                  wheel_manifest,
+                  re.MULTILINE,
+              )
               entry_points = z.read(f"{dist_info}/entry_points.txt").decode()
               assert "[hermes_agent.memory_providers]" in entry_points
               assert "continuity = continuity:register" in entry_points
-          print("version and provider entry point OK")
+          print(f"version {expected_version} and provider entry point OK")
           PY
 
   installed-smoke:
@@ -103,16 +122,13 @@ jobs:
         with:
           repository: NousResearch/hermes-agent
           path: hermes-agent
-      - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: "3.12"
       - name: Set up uv
         uses: astral-sh/setup-uv@e58605a9b6da7c637471fab8847a5e5a6b8df081
+      - name: Install Python 3.14 for Hermes
+        run: uv python install 3.14
       - name: Install Hermes runtime
-        run: |
-          python -m venv hermes-agent/venv
-          uv pip install --python hermes-agent/venv/bin/python ./hermes-agent
+        working-directory: hermes-agent
+        run: uv sync --locked --python 3.14 --no-dev
       - name: Run installed-plugin smoke test
         env:
           HERMES_AGENT_HOME: ${{ github.workspace }}/hermes-agent

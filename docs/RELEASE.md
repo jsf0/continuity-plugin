@@ -26,7 +26,7 @@ uv build
 
 ## 3. Verify GitHub Actions CI
 
-The repository includes `.github/workflows/ci.yml`, which runs the same release gate on Python 3.11 and 3.12 for pushes, pull requests, and manual dispatches.
+The repository includes `.github/workflows/ci.yml`, which runs the same release gate on Python 3.11 and 3.12 for pushes, pull requests, and manual dispatches. A second job checks out Hermes Agent, installs its runtime into a `.venv` with `uv sync --locked --python 3.14 --no-dev`, and runs the real installed-plugin smoke test.
 
 Before making a public release, confirm the workflow has one green run on the default branch. After the first green run, configure branch protection to require CI before merging or tagging public release work.
 
@@ -64,7 +64,7 @@ continuity-restore = continuity.backup:restore_main
 
 ## 5. Run isolated install smoke
 
-The repository smoke test creates a temporary `HERMES_HOME`, installs the plugin through the real Hermes loader, initializes it using native `memory.continuity` configuration, exercises add/search/prefetch/delete, verifies memory mirroring and skill links, and checks wheel metadata when `uv` is available. Set `HERMES_AGENT_HOME` to a real Hermes checkout when it is not in the default `$HOME/.hermes/hermes-agent` location.
+The repository smoke test creates a temporary `HERMES_HOME`, installs the plugin through the real Hermes loader, initializes it using native `memory.continuity` configuration, exercises add/search/prefetch/delete, verifies memory mirroring and skill links, and checks wheel metadata when `uv` is available. Set `HERMES_AGENT_HOME` to a real Hermes checkout when it is not in the default `$HOME/.hermes/hermes-agent` location; the script uses that checkout's `venv/` or `.venv/` interpreter and fails clearly if neither exists.
 
 ```bash
 ./scripts/smoke-test.sh
@@ -112,14 +112,16 @@ Update version in:
 pyproject.toml
 plugin.yaml
 continuity/plugin.yaml
+uv.lock
+tests/test_release_review.py
+tests/test_backup_restore.py
 CHANGELOG.md
 ```
 
-Initial alpha target:
-
-```text
-0.1.0
-```
+Use the next semantic version (for example `0.6.0`), then run `uv lock` so
+`uv.lock` records the new project version. The CI wheel check derives its
+expected version from `pyproject.toml` and verifies both plugin manifests and
+the wheel METADATA agree.
 
 ## 8. Clean build artifacts
 
@@ -147,7 +149,7 @@ Before making the repo public, confirm:
 Only push after deciding the GitHub remote and repository are correct.
 
 ```bash
-git tag v0.1.0
+git tag vX.Y.Z
 git push origin main --tags
 ```
 
@@ -158,7 +160,7 @@ Suggested draft:
 ```markdown
 ## Summary
 
-Initial alpha release of Hermes Continuity Memory: a local-first structured memory provider for Hermes Agent.
+Release X.Y.Z of Hermes Continuity Memory: a local-first structured memory provider for Hermes Agent.
 
 ## Features
 

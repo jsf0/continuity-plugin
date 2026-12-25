@@ -29,15 +29,20 @@ if [[ -z "${HERMES_AGENT_HOME:-}" ]]; then
 fi
 export HERMES_AGENT_HOME
 
-if [[ -x "$HERMES_AGENT_HOME/venv/bin/python" ]]; then
-  PY=("$HERMES_AGENT_HOME/venv/bin/python")
-elif command -v uv >/dev/null 2>&1; then
-  PY=(uv run python)
-else
-  PY=(python)
+PY=""
+for candidate in "$HERMES_AGENT_HOME/venv/bin/python" "$HERMES_AGENT_HOME/.venv/bin/python"; do
+  if [[ -x "$candidate" ]]; then
+    PY="$candidate"
+    break
+  fi
+done
+if [[ -z "$PY" ]]; then
+  echo "No Hermes Python environment found under $HERMES_AGENT_HOME (looked for venv/ and .venv/)." >&2
+  echo "Run 'uv sync' in the Hermes checkout or point HERMES_AGENT_HOME at a Hermes install." >&2
+  exit 1
 fi
 
-"${PY[@]}" - <<'PY'
+"$PY" - <<'PY'
 from __future__ import annotations
 
 import json
@@ -119,14 +124,12 @@ delete = json.loads(provider.handle_tool_call("continuity_delete", {"id": "r_pha
 assert delete["success"] is True, delete
 missing = json.loads(provider.handle_tool_call("continuity_get", {"id": "r_phase8_smoke"}))
 assert missing["success"] is False, missing
-
-print("smoke test ok")
 PY
 
 if command -v uv >/dev/null 2>&1; then
   rm -rf "$ROOT_DIR/dist"
   (cd "$ROOT_DIR" && uv build >/dev/null)
-  "${PY[@]}" - <<'PY'
+  "$PY" - <<'PY'
 from __future__ import annotations
 
 from pathlib import Path
@@ -141,3 +144,5 @@ assert "continuity/plugin.yaml" in names, "wheel missing continuity/plugin.yaml"
 assert "continuity/py.typed" in names, "wheel missing continuity/py.typed"
 PY
 fi
+
+echo "smoke test ok"

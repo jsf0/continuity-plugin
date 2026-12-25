@@ -5,6 +5,27 @@ All notable changes to Hermes Continuity Memory are documented here.
 This project uses pre-1.0 semantic versioning. Minor versions may change plugin
 behavior while the provider API is still stabilizing.
 
+## Unreleased
+
+### Fixed
+
+- GitHub Actions wheel verification now derives the expected version from
+  `pyproject.toml` and checks both plugin manifests and the wheel's METADATA,
+  instead of asserting a hardcoded `0.3.0`.
+- The `installed-smoke` CI job installs Hermes from a checkout with
+  `uv sync --locked --python 3.14 --no-dev` instead of an unsupported wheel
+  build. `scripts/smoke-test.sh` uses the Hermes checkout's `venv/` or `.venv/`
+  interpreter, fails clearly when neither exists, and prints `smoke test ok` as
+  its final line.
+
+### Documentation
+
+- Corrected public docs: completed the Hermes tool list, updated reranker and
+  embedding-model guidance to the evaluated recommendations, documented
+  semantic-candidate behavior and missing configuration options, fixed
+  backup/restore commands for checkout and installed-plugin installs, and
+  updated the release version checklist.
+
 ## 0.6.0 — 2026-12-24
 
 ### Added

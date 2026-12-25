@@ -112,7 +112,7 @@ Check status:
 
 If `vector_count` is zero, no records have been indexed since vector mode was enabled. Re-add records, call `continuity_reindex_vectors`, or restart the provider so initialization indexes existing records.
 
-Remember: vectors are candidate generators, not truth. The retriever intentionally rejects weak vector-only matches unless they have sufficient exact anchors or very strong relevance.
+Remember: vectors are candidate generators, not truth. Unanchored vector-only matches below `semantic_candidates.min_similarity` (default `0.46`) are dropped; the top matches above that floor are offered in a labeled low-confidence tier ("vector proposes, the model disposes") and do not displace direct hits or seed graph traversal. Anchored records still need to pass the normal gates.
 
 ## Sentence-transformers backend is unavailable
 
@@ -141,8 +141,11 @@ memory:
     reranker:
       enabled: true
       backend: sentence-transformers
-      model: BAAI/bge-reranker-base
+      model: mixedbread-ai/mxbai-rerank-base-v2
+      min_score: 0.15
 ```
+
+`mixedbread-ai/mxbai-rerank-base-v2` is the recommended calibrated model; `BAAI/bge-reranker-base` under-scores terse metadata records in evaluations.
 
 ## Association graph retrieves noisy neighbors
 

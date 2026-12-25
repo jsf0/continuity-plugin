@@ -78,7 +78,8 @@ after restore, and preserves an existing database as
 3. **Optional vector retrieval** using either dependency-free `sqlite-hash` vectors or local `sentence-transformers` embeddings.
 4. **Optional reranking** with a local cross-encoder backend.
 5. **Optional association graph expansion** to rescue related context that did not directly match the query.
-6. **Retrieval gates** that reject weak vector-only hits, generic memory-meta collisions, low-information follow-ups, incompatible facets, stale records, and weak graph activations.
+6. **Retrieval gates** that reject weak unanchored vector hits below the semantic-candidate floor, generic memory-meta collisions, low-information follow-ups, incompatible facets, stale records, and weak graph activations.
+7. **Semantic-candidate offers** for the top unanchored vector matches above `semantic_candidates.min_similarity`, labeled as low-confidence context rather than asserted hits.
 
 Normal prefetch output is then bounded by `max_records` and `max_chars`.
 

@@ -63,6 +63,8 @@ Session search remains the raw archive for conversations that were not distilled
   - `continuity_status`
   - `continuity_search`
   - `continuity_get`
+  - `continuity_recent_retrievals`
+  - `continuity_hydrate`
   - `continuity_add`
   - `continuity_delete`
   - `continuity_archive`
@@ -71,6 +73,9 @@ Session search remains the raw archive for conversations that were not distilled
   - `continuity_debug_retrieval`
   - `continuity_association_edges`
   - `continuity_reindex_vectors`
+  - `continuity_rebuild_associations`
+  - `continuity_dream`
+  - `continuity_quality_report`
 - Conservative marker-based extraction from sessions:
   - `Remember: ...`
   - `Lesson learned: ...`
@@ -190,6 +195,13 @@ Before changing your real Hermes config, you can run the isolated smoke test:
 ./scripts/smoke-test.sh
 ```
 
+If Hermes is not checked out at `$HOME/.hermes/hermes-agent`, point the smoke
+test at a real Hermes checkout with an installed virtual environment:
+
+```bash
+HERMES_AGENT_HOME=/path/to/hermes-agent ./scripts/smoke-test.sh
+```
+
 Expected final line:
 
 ```text
@@ -291,7 +303,8 @@ means moving one verified archive:
 uv run continuity-backup
 # -> writes ${HERMES_HOME:-~/.hermes}/backups/continuity/continuity-backup-<UTC>.tar.gz
 
-# On the new machine, after installing the plugin but before starting Hermes:
+# On the new machine (from the plugin checkout), after installing the plugin
+# but before starting Hermes:
 uv run continuity-restore /path/to/continuity-backup-<UTC>.tar.gz
 ```
 

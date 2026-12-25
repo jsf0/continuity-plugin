@@ -257,25 +257,43 @@ never overwritten — pick another path or remove it first.
 
 Restore on a new Hermes install to carry over the previous memory:
 
-1. Install the continuity plugin (catalog install or `./scripts/install.sh`),
-   but do not start a Hermes session yet.
+1. Install the continuity plugin (`./scripts/install.sh` from a plugin checkout,
+   or copy the plugin directory into
+   `${HERMES_HOME:-$HOME/.hermes}/plugins/continuity/`), but do not start a
+   Hermes session yet.
 2. Copy the archive to the new machine.
-3. Verify it without writing anything:
+3. Verify it without writing anything.
+
+   From a plugin checkout:
 
    ```bash
    uv run continuity-restore /path/to/continuity-backup-<UTC>.tar.gz --dry-run
    ```
 
-4. Restore it into the new install:
+   Without a checkout, from the installed plugin:
+
+   ```bash
+   PYTHONPATH="${HERMES_HOME:-$HOME/.hermes}/plugins" \
+     python3 -m continuity.backup restore /path/to/continuity-backup-<UTC>.tar.gz --dry-run
+   ```
+
+4. Restore it into the new install.
+
+   From a plugin checkout:
 
    ```bash
    uv run continuity-restore /path/to/continuity-backup-<UTC>.tar.gz
    ```
 
-   Without `uv`: `python scripts/restore.py ...`. Without a checkout, from the
-   installed plugin:
-   `PYTHONPATH="${HERMES_HOME:-$HOME/.hermes}/plugins" python3 -m continuity.backup restore ...`.
-   Use `--hermes-home DIR` or `--db PATH` for non-default locations.
+   Without a checkout, from the installed plugin:
+
+   ```bash
+   PYTHONPATH="${HERMES_HOME:-$HOME/.hermes}/plugins" \
+     python3 -m continuity.backup restore /path/to/continuity-backup-<UTC>.tar.gz
+   ```
+
+   Without `uv` in a checkout, use `python scripts/restore.py ...` with the same
+   arguments. Use `--hermes-home DIR` or `--db PATH` for non-default locations.
 
 5. Start a new Hermes session and call `continuity_status`; expect
    `record_count` to match the restored count and `records_missing_vectors` to

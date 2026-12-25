@@ -139,13 +139,15 @@ Debug symptom: weak vector-only matches appear or are rejected.
 - Lower it if paraphrases and synonyms fail despite being obviously relevant.
 - Typical range: `2.25` to `3.50`.
 
+The semantic-candidate tier is exempt: matches above `semantic_candidates.min_similarity` are offered as low-confidence matches rather than gated by this threshold.
+
 ### `retrieval_gates.weak_vector_only`
 
 Plain English: reject vector-only candidates unless they are strong enough.
 
 Default: `true`.
 
-Keep this on for public/default use. Turn it off only for experiments where recall matters more than precision.
+Keep this on for public/default use. Semantic-candidate offers above `semantic_candidates.min_similarity` skip this gate by design. Turn it off only for experiments where recall matters more than precision.
 
 ### `retrieval_gates.facet_compatibility`
 
@@ -227,6 +229,17 @@ continuity_reindex_vectors
 
 Then check `continuity_status` for `records_missing_vectors`.
 
+## Semantic-candidate tier
+
+`semantic_candidates` controls the labeled low-confidence tier for unanchored vector matches: the top `max_records` vector-only candidates above `min_similarity` are offered to the model ("vector proposes, the model disposes") instead of being asserted. They skip `retrieval_gates.weak_vector_only` and the reranker gate by design; direct anchored hits still win, and semantic offers do not seed association-graph traversal.
+
+- `semantic_candidates.enabled` — default `true`.
+- `semantic_candidates.max_records` — default `2`.
+- `semantic_candidates.min_similarity` — raw cosine floor, default `0.46`; calibrate per embedder and corpus with `scripts/calibrate-semantic-floor.py`.
+- `semantic_candidates.budget_share` — share of the injection budget reserved for offers, default `0.35`.
+
+If an unanchored paraphrase is not offered, check the record's vector rank and raw cosine against the floor before changing other gates.
+
 ## Reranker settings
 
 Reranking is optional. It can improve precision, but adds dependencies, latency, and another model to tune.
@@ -245,13 +258,13 @@ Optional local reranker:
 reranker:
   enabled: true
   backend: sentence-transformers
-  model: BAAI/bge-reranker-base
+  model: mixedbread-ai/mxbai-rerank-base-v2
   min_score: 0.15
   weight: 2.0
   top_k: 20
 ```
 
-Use reranking when you have many plausible candidates and need better final ordering. Do not enable it first when debugging basic install problems.
+This is the recommended calibrated model; `BAAI/bge-reranker-base` under-scores terse metadata records in evaluations. Use reranking when you have many plausible candidates and need better final ordering. Do not enable it first when debugging basic install problems.
 
 ## Association graph settings
 
